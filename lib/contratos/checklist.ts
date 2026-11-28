@@ -8,8 +8,9 @@ export interface ItemBorrador {
   etiqueta: string;
   permiteCantidad: boolean;
   /**
-   * Solo subtrabajos: el nombre del grupo adicional al que pertenece. Null o
-   * ausente = el primer grupo, el que titula `grupoLabel` del trabajo.
+   * El nombre del grupo adicional al que pertenece (subtrabajos y, desde la
+   * migración 048, subdetalles). Null o ausente = el primer grupo, el que
+   * titula `grupoLabel` del trabajo o del tipo.
    */
   grupo?: string | null;
 }

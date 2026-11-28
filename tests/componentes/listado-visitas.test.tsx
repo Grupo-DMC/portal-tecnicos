@@ -147,14 +147,14 @@ describe("filtros del listado (viven en la URL: cambiar uno es navegar)", () => 
     expect(opcionesLimite.map((o) => o.textContent)).toEqual(["10", "15", "25", "50"]);
   });
 
-  it("escribir en la búsqueda navega con q, pero solo cuando se deja de teclear (350 ms)", () => {
+  it("escribir en la búsqueda navega con q, pero solo cuando se deja de teclear (250 ms, B-01)", () => {
     vi.useFakeTimers();
     pintar(tabla());
     const campo = screen.getByLabelText(/Buscar folio, cliente, sucursal/);
     fireEvent.change(campo, { target: { value: "V-05" } });
-    act(() => vi.advanceTimersByTime(300));
+    act(() => vi.advanceTimersByTime(249));
     expect(router.replace).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(100));
+    act(() => vi.advanceTimersByTime(1));
     expect(router.replace).toHaveBeenCalledTimes(1);
     expect(router.replace.mock.calls[0][0]).toContain("q=V-05");
   });

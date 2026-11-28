@@ -1,5 +1,5 @@
 import "server-only";
-import { consulta, enTransaccion, sql } from "@/lib/data/sql";
+import { consulta, enTransaccion, sql, type Ejecutor } from "@/lib/data/sql";
 import {
   OBLIGATORIAS_POR_DEFECTO,
   SECCIONES_CONFIGURABLES,
@@ -25,25 +25,28 @@ export async function leerSeccionesObligatorias(): Promise<SeccionesObligatorias
   return resultado;
 }
 
+/** Deja la configuración tal como llegó, y quién la cambió, dentro de la transacción de quien llama. */
+export async function guardarSeccionesEn(ej: Ejecutor, nuevas: SeccionesObligatorias, usuarioId: number): Promise<void> {
+  for (const { clave } of SECCIONES_CONFIGURABLES) {
+    await ej.ejecutar(
+      `MERGE ${T.acta_seccion_config} AS d
+         USING (SELECT @clave AS clave) AS o ON d.clave = o.clave
+         WHEN MATCHED THEN UPDATE SET obligatoria = @oblig, actualizado_en = SYSDATETIME(), actualizado_por = @usuario
+         WHEN NOT MATCHED THEN INSERT (clave, obligatoria, actualizado_por) VALUES (@clave, @oblig, @usuario);`,
+      [
+        ["clave", sql.VarChar(12), clave],
+        ["oblig", sql.Bit, nuevas[clave]],
+        ["usuario", sql.BigInt, usuarioId],
+      ]
+    );
+  }
+}
+
 /** Deja la configuración tal como llegó, y quién la cambió. Una sola transacción: o quedan las tres o ninguna. */
 export async function guardarSeccionesObligatorias(
   nuevas: SeccionesObligatorias,
   usuarioId: number
 ): Promise<SeccionesObligatorias> {
-  await enTransaccion(async (ej) => {
-    for (const { clave } of SECCIONES_CONFIGURABLES) {
-      await ej.ejecutar(
-        `MERGE ${T.acta_seccion_config} AS d
-           USING (SELECT @clave AS clave) AS o ON d.clave = o.clave
-           WHEN MATCHED THEN UPDATE SET obligatoria = @oblig, actualizado_en = SYSDATETIME(), actualizado_por = @usuario
-           WHEN NOT MATCHED THEN INSERT (clave, obligatoria, actualizado_por) VALUES (@clave, @oblig, @usuario);`,
-        [
-          ["clave", sql.VarChar(12), clave],
-          ["oblig", sql.Bit, nuevas[clave]],
-          ["usuario", sql.BigInt, usuarioId],
-        ]
-      );
-    }
-  });
+  await enTransaccion((ej) => guardarSeccionesEn(ej, nuevas, usuarioId));
   return leerSeccionesObligatorias();
 }

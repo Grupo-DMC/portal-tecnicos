@@ -6,6 +6,8 @@ import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "r
 import type { FormValores } from "@/components/admin/Dialogo";
 import { usePathname, useRouter } from "next/navigation";
 import { recordarUrlVisitas } from "@/lib/ui/filtro-recordado";
+import { ESPERA_BUSQUEDA_MS, ESPERA_ESQUELETO_MS } from "@/lib/ui/busqueda";
+import { SkFilas } from "@/components/ui/Skeleton";
 import Icono from "@/components/ui/Icono";
 import SelectMultiple from "@/components/ui/SelectMultiple";
 import NuevaVisitaHoja from "@/components/admin/NuevaVisitaHoja";
@@ -64,6 +66,13 @@ export default function VisitasTable({
   const { tecnicos } = ref;
   const { toast, aviso } = useToast();
   const [cargando, iniciar] = useTransition();
+  // Si el servidor tarda, la tabla muestra su silueta (nunca «Cargando…» ni vacía).
+  const [lento, setLento] = useState(false);
+  useEffect(() => {
+    if (!cargando) return setLento(false);
+    const t = setTimeout(() => setLento(true), ESPERA_ESQUELETO_MS);
+    return () => clearTimeout(t);
+  }, [cargando]);
   const visitas = pagina.visitas;
 
   /** Cambia filtros: es navegar a la URL nueva. Cualquier cambio vuelve a la primera página. */
@@ -75,13 +84,22 @@ export default function VisitasTable({
 
   // La búsqueda se escribe aquí y viaja a la URL cuando se deja de teclear.
   const [busqueda, setBusqueda] = useState(f.q);
+  const enviada = useRef(f.q);
   useEffect(() => {
     if (busqueda.trim() === f.q) return;
     const espera = setTimeout(() => {
+      enviada.current = busqueda.trim();
       iniciar(() => router.replace(urlFiltrosVisitas({ ...f, q: busqueda, pagina: 1 }), { scroll: false }));
-    }, 350);
+    }, ESPERA_BUSQUEDA_MS);
     return () => clearTimeout(espera);
   }, [busqueda, f, router]);
+  // Si la URL cambia por otro lado (← del navegador, un enlace), la caja la sigue
+  // en vez de volver a imponer lo que tenía escrito.
+  useEffect(() => {
+    if (f.q === enviada.current) return;
+    enviada.current = f.q;
+    setBusqueda(f.q);
+  }, [f.q]);
 
   // Con el acta abierta, «Visitas» vuelve a esta misma lista con sus filtros.
   const urlActual = urlFiltrosVisitas(f);
@@ -498,7 +516,8 @@ export default function VisitasTable({
                 </tr>
               </thead>
               <tbody>
-                {visitas.map((v, i) => {
+                {lento ? <SkFilas columnas={(conCasillas ? 1 : 0) + (mostrarMotivo ? 7 : 6)} filas={Math.min(12, Math.max(3, visitas.length))} /> : null}
+                {!lento && visitas.map((v, i) => {
                   const cliente =
                     v.marca && v.marca.nombre !== v.cliente?.nombreFantasia
                       ? `${v.cliente?.nombreFantasia ?? ""} · ${v.marca.nombre}`
@@ -596,7 +615,7 @@ export default function VisitasTable({
             </table>
           </div>
 
-          {visitas.length === 0 ? (
+          {visitas.length === 0 && !lento ? (
             <div className="v-empty">
               <b>{acotada || f.estados.length ? "No hay visitas con esa búsqueda" : "Todavía no hay visitas"}</b>
               <span>

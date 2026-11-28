@@ -56,57 +56,53 @@ test.describe("flujo completo: agendar → acta móvil → panel → PDF", () =>
     await iniciarSesion(page, "tecnico");
     await expect(page).toHaveURL(/\/tecnico/);
 
-    await page.goto(`/tecnico/visitas/${folio}`);
-    await page.getByRole("button", { name: /Iniciar visita/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/tecnico/visitas/${folio}/formulario`));
+    await page.goto(`/tecnico/visita/${folio}`);
+    await page.getByRole("button", { name: "Iniciar visita" }).click();
+    await expect(page).toHaveURL(new RegExp(`/tecnico/visita/${folio}/acta`));
 
     // 1 · Responsable: el nombre viene de lo que se anotó al agendar.
-    await expect(page.getByLabel("Responsable de tienda")).toHaveValue(FIRMANTE.nombre);
-    await page.getByLabel("RUT", { exact: true }).fill(FIRMANTE.rut);
-    // El «+56 9» es un adorno fijo del campo: se escriben solo los 8 dígitos.
-    await page.getByLabel("Teléfono").fill(FIRMANTE.telefono.replace("+56 9 ", ""));
-    await page.getByRole("button", { name: "Guardar y seguir" }).click();
+    await expect(page.locator("#tfNom")).toHaveValue(FIRMANTE.nombre);
+    await page.locator("#tfRut").fill(FIRMANTE.rut);
+    await page.locator("#tfTel").fill(FIRMANTE.telefono.replace("+56 ", ""));
+    await page.locator('[data-tfa="save"][data-ref="s1"]').click();
 
-    // 2 · Trabajo realizado: el motivo agendado ya viene marcado.
-    await page.getByRole("button", { name: /Agregar trabajo realizado/ }).click();
-    await page.getByRole("button", { name: /Revisión de antenas/ }).click();
-    await page.getByRole("button", { name: "Agregar a la visita" }).click();
-    await page.getByRole("button", { name: /Listo, no hice nada más/ }).click();
-    await page.getByLabel(/Detalle del trabajo/).fill("Se revisaron las tres antenas; todo en orden.");
-    await page.getByRole("button", { name: /Guardar \d+ trabajos? y seguir/ }).click();
+    // 2 · Trabajo realizado bajo el motivo agendado.
+    await page.getByRole("button", { name: "Agregar trabajo realizado" }).click();
+    await page.getByRole("dialog", { name: /Trabajo realizado/ }).getByLabel(/Revisión de antenas/).check();
+    await page.locator("#tfTrabGo").click();
+    await page.locator("#tfDet").fill("Se revisaron las tres antenas; todo en orden.");
+    await page.locator('[data-tfa="save"][data-ref="s2"]').click();
 
-    // 6 · Firma de la tienda, dibujada sobre el lienzo.
-    await page.getByRole("button", { name: /Firma de la tienda/ }).click();
+    // 6 · Firma de la tienda, dibujada sobre el recuadro.
+    const s6 = page.locator("#tf-s6 .tf-sh");
+    if ((await s6.getAttribute("aria-expanded")) !== "true") await s6.click();
     await page.getByRole("button", { name: "Firmar", exact: true }).click();
-    const lienzo = page.locator("canvas").first();
+    const lienzo = page.locator("#sgPad");
     const caja = (await lienzo.boundingBox())!;
     await page.mouse.move(caja.x + 30, caja.y + caja.height / 2);
     await page.mouse.down();
-    for (let i = 1; i <= 12; i++) await page.mouse.move(caja.x + 30 + i * 12, caja.y + caja.height / 2 + (i % 2 ? -25 : 25));
+    for (let i = 1; i <= 20; i++) await page.mouse.move(caja.x + 30 + i * 10, caja.y + caja.height / 2 + (i % 2 ? -25 : 25));
     await page.mouse.up();
     await page.getByRole("button", { name: "Confirmar firma" }).click();
-    await page.getByRole("button", { name: "Guardar esta sección" }).click();
 
     // Revisión y guardado.
-    await page.getByRole("button", { name: /Revisar y guardar/ }).click();
+    await page.getByRole("button", { name: "Revisar y guardar" }).click();
     await expect(page.getByText(FIRMANTE.nombre).first()).toBeVisible();
     await page.getByRole("button", { name: "Guardar visita" }).click();
 
-    // La confirmación aparece Y se sostiene: un destello de milisegundos no cuenta, la
-    // técnica tiene que poder leerla y tocar «Siguiente visita». Antes, la revalidación
-    // re-renderizaba el formulario de la visita ya COMPLETADA y redirigía al detalle.
-    const confirmacion = page.getByRole("heading", { name: /Visita\s*guardada/ });
+    // La confirmación aparece Y se sostiene: la técnica tiene que poder leerla.
+    const confirmacion = page.getByRole("heading", { name: "Visita guardada" });
     await expect(confirmacion).toBeVisible();
     await page.waitForTimeout(2_500);
     await expect(confirmacion).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/tecnico/visitas/${folio}/formulario`));
+    await expect(page).toHaveURL(new RegExp(`/tecnico/visita/${folio}/acta`));
 
-    // «Ver acta» lleva al acta en la base, y el detalle ya la muestra cerrada.
-    await page.getByRole("button", { name: "Ver acta" }).click();
-    await expect(page).toHaveURL(new RegExp(`/tecnico/visitas/${folio}/revisar`));
-    await page.goto(`/tecnico/visitas/${folio}`);
-    await expect(page.getByText("Completada").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Ver acta" })).toBeVisible();
+    // «Ver el acta» abre el acta en la base; la visita ya la muestra cerrada.
+    await page.getByRole("button", { name: "Ver el acta" }).click();
+    await expect(page.locator("#tpDet .tp-dhero")).toBeVisible();
+    await page.goto(`/tecnico/visita/${folio}`);
+    await expect(page.locator(".tp-vh .tp-bd.done")).toHaveText("Completada");
+    await expect(page.getByRole("button", { name: "Ver el acta" })).toBeVisible();
     await contexto.close();
   });
 
@@ -137,7 +133,7 @@ test.describe("flujo completo: agendar → acta móvil → panel → PDF", () =>
     const { contexto, page } = await abrir(browser, "celular");
     await iniciarSesion(page, "tecnico");
     await expect(page).toHaveURL(/\/tecnico/);
-    await page.goto(`/tecnico/visitas/${folio}`);
+    await page.goto(`/tecnico/visita/${folio}`);
     await expect(page.getByRole("button", { name: /Iniciar visita|Continuar formulario/ })).toHaveCount(0);
     await contexto.close();
   });

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { sesionCon } from "@/lib/auth";
+import { sesionConAlguno } from "@/lib/auth";
 import { AlcanceInexistente, guardarContacto, quitarCargoDeContacto, type DatosContacto } from "@/lib/data/contactos";
 import { log } from "@/lib/log";
 import { registrarActividad } from "@/lib/data/actividad";
@@ -21,7 +21,8 @@ export interface ResultadoContacto {
 }
 
 export async function guardarContactoAction(idPedido: number | null, datosPedidos: DatosContacto): Promise<ResultadoContacto> {
-  const sesion = await sesionCon(`contactos.${idPedido === null ? "crear" : "editar"}`);
+  // Los contactos se editan desde las fichas de cliente y de sucursal.
+  const sesion = await sesionConAlguno(["clientes.editar", "sucursales.editar"]);
   if (!sesion) {
     return { ok: false, error: "No tienes permiso para editar contactos." };
   }
@@ -71,7 +72,7 @@ export async function guardarContactoAction(idPedido: number | null, datosPedido
  * si ya no se lo necesita se desactiva allí, con su motivo.
  */
 export async function quitarCargoContactoAction(contactoPedido: number, cargoPedido: number): Promise<ResultadoContacto> {
-  const sesion = await sesionCon("contactos.editar");
+  const sesion = await sesionConAlguno(["clientes.editar", "sucursales.editar"]);
   if (!sesion) return { ok: false, error: "No tienes permiso para editar contactos." };
   const entrada = validar(entradaQuitarCargo, { contactoId: contactoPedido, cargoId: cargoPedido }, "quitarCargoContacto");
   if (!entrada.ok) return { ok: false, error: entrada.error };

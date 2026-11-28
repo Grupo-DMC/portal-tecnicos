@@ -15,8 +15,10 @@ import { createPortal } from "react-dom";
 import Espera from "@/components/ui/Espera";
 import { Sk } from "@/components/ui/Skeleton";
 import { Toast, useToast } from "@/components/ui/Toast";
+import Icono from "@/components/ui/Icono";
 import {
   guardarConfiguracionAvisosAction,
+  marcarNotificacionLeidaAction,
   marcarNotificacionesLeidasAction,
 } from "@/app/actions/notificaciones";
 import {
@@ -35,25 +37,22 @@ import { enSegundaPersona } from "@/lib/ui/segunda-persona";
 // que cada uno pidió que le avise (ver lib/notificaciones.ts). El panel es la
 // hoja lateral `.sheet.ntf` de la demo (panel-operacion.html).
 //
-// Leídas: como en la demo, cada aviso se marca leído al tocarlo y eso se guarda
-// en este navegador. En el servidor se guarda «leído hasta» (un solo número):
-// avanza con «Marcar todo como leído» o cuando ya se leyeron todos uno a uno.
+// Leídas: como en la demo, cada aviso se marca leído al tocarlo. Se guarda en el
+// servidor, por cuenta (migración 049): «leído hasta» avanza con «Marcar todo
+// como leído» y los sueltos van en notificacion_leida.
 //
-// Pregunta cada 30 s con la pestaña a la vista y cada 2 min escondida. La
-// consulta no renueva la sesión (proxy.ts): el panel abierto no la mantiene viva.
+// En vivo: escucha /api/notificaciones/en-vivo (Server-Sent Events) y trae la
+// bandeja cuando llega algo. Por si la conexión no se puede abrir, igual
+// pregunta cada 2 min. Nada de esto renueva la sesión (proxy.ts).
 
-const CADA_VISIBLE = 30_000;
-const CADA_OCULTA = 120_000;
+const CADA = 120_000;
 
-/** Los avisos del navegador se encienden por equipo: viven en este navegador. */
+/** Los avisos del navegador se encienden por equipo: el permiso lo da cada navegador. */
 const claveNavegador = (uid: number) => `dmc:avisos-navegador:${uid}`;
-
-/** El sonido también se enciende por equipo. */
-const claveSonido = (uid: number) => `dmc:sonido:${uid}`;
 
 let audio: AudioContext | null = null;
 
-/** Un «ding» corto generado por código (sin archivo). Falla en silencio si el navegador lo bloquea. */
+/** El «ding» de la demo (ntDing): un tono de 880 Hz. Falla en silencio si el navegador lo bloquea. */
 function sonar() {
   try {
     const Ctx =
@@ -65,22 +64,17 @@ function sonar() {
     const ctx = audio;
     void ctx.resume();
     const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
     const ganancia = ctx.createGain();
-    ganancia.connect(ctx.destination);
+    osc.type = "sine";
+    osc.frequency.value = 880;
     ganancia.gain.setValueAtTime(0.0001, t);
-    ganancia.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
-    ganancia.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-    for (const [freq, inicio] of [
-      [880, 0],
-      [1320, 0.12],
-    ] as const) {
-      const osc = ctx.createOscillator();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      osc.connect(ganancia);
-      osc.start(t + inicio);
-      osc.stop(t + 0.45);
-    }
+    ganancia.gain.exponentialRampToValueAtTime(0.2, t + 0.01);
+    ganancia.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    osc.connect(ganancia);
+    ganancia.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.4);
   } catch {
     // Sin audio disponible: no pasa nada.
   }
@@ -159,22 +153,6 @@ function escribirLocal(clave: string, valor: string | null) {
 
 type Pestana = "todo" | "avisos" | "mias";
 
-/** Avisos leídos uno a uno en este navegador (los ids). */
-const claveLeidas = (uid: number) => `dmc:ntf-leidas:${uid}`;
-
-function leerLeidas(uid: number): Set<number> {
-  try {
-    const crudo = JSON.parse(leerLocal(claveLeidas(uid)) ?? "[]") as unknown;
-    return new Set(
-      Array.isArray(crudo)
-        ? crudo.filter((x): x is number => typeof x === "number")
-        : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
-
 const NIVELES_SEG: [NivelAviso, string, string][] = [
   ["AVISAR", "Avisar", "lv-a"],
   ["MOSTRAR", "Mostrar", "lv-m"],
@@ -246,11 +224,14 @@ function partesDe(n: Notificacion): {
       sub2: null,
     };
   if (!n.actor && n.tipo === "cuenta.password" && n.detalle) {
+    // Como la demo: «Richard Diaz pidió una contraseña nueva», con el tipo de cuenta debajo.
+    const quien = n.solicitante?.nombre ?? n.detalle;
+    const cuenta = n.solicitante ? (n.solicitante.tecnico ? "Cuenta de técnico. " : "Cuenta del panel. ") : "";
     return {
-      quien: n.detalle,
-      ic: iniciales(n.detalle),
+      quien,
+      ic: iniciales(quien),
       texto: "pidió una contraseña nueva",
-      sub: "Se atiende en Usuarios, Contraseñas pedidas.",
+      sub: `${cuenta}Se atiende en Usuarios, Contraseñas pedidas.`,
       sub2: null,
     };
   }
@@ -287,36 +268,6 @@ function atraparFoco(e: KeyboardEvent, hoja: HTMLElement) {
   }
 }
 
-function IconoCampana({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.1"
-      aria-hidden
-    >
-      <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9Z" />
-      <path d="M10 19a2 2 0 0 0 4 0" />
-    </svg>
-  );
-}
-
-const IcoAjustes = () => (
-  <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-    <circle cx="16" cy="7" r="2" />
-    <circle cx="10" cy="17" r="2" />
-  </svg>
-);
-const IcoVolver = () => (
-  <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="m15 6-6 6 6 6" />
-  </svg>
-);
-
 export default function Campanita({
   usuarioId,
   permisos,
@@ -331,26 +282,13 @@ export default function Campanita({
   const [vista, setVista] = useState<"lista" | "ajustes">("lista");
   const [pestana, setPestana] = useState<Pestana>("todo");
   const [falla, setFalla] = useState(false);
-  const [leidas, setLeidas] = useState<Set<number>>(() => new Set());
   const { toast, aviso } = useToast();
   const avisadas = useRef<number>(0);
+  const sonido = useRef(false);
   const hoja = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const botonAjustes = useRef<HTMLButtonElement>(null);
   const devolverFoco = useRef(true);
-
-  useEffect(() => setLeidas(leerLeidas(usuarioId)), [usuarioId]);
-
-  const guardarLeidas = useCallback(
-    (s: Set<number>) => {
-      setLeidas(s);
-      escribirLocal(
-        claveLeidas(usuarioId),
-        s.size ? JSON.stringify([...s]) : null,
-      );
-    },
-    [usuarioId],
-  );
 
   const cargar = useCallback(async () => {
     try {
@@ -363,6 +301,7 @@ export default function Campanita({
         return null;
       }
       const datos = (await r.json()) as BandejaNotificaciones;
+      sonido.current = Boolean(datos.configuracion.sonido);
       setBandeja(datos);
       setFalla(false);
       return datos;
@@ -386,7 +325,7 @@ export default function Campanita({
       const primera = avisadas.current === 0;
       avisadas.current = mayor;
       if (primera || nuevas.length === 0) return;
-      if (leerLocal(claveSonido(usuarioId)) === "1") sonar();
+      if (sonido.current) sonar();
       if (leerLocal(claveNavegador(usuarioId)) !== "1") return;
       if (
         typeof Notification === "undefined" ||
@@ -427,26 +366,44 @@ export default function Campanita({
     void suscribirPush();
   }, [usuarioId]);
 
-  // Consulta periódica, más espaciada con la pestaña escondida.
+  // En vivo por Server-Sent Events, con una consulta de respaldo cada 2 min.
   useEffect(() => {
     let vivo = true;
     let timer: ReturnType<typeof setTimeout>;
     const ciclo = async () => {
+      clearTimeout(timer);
       const datos = await cargar();
       if (!vivo) return;
       if (datos) avisarNavegador(datos);
-      timer = setTimeout(ciclo, document.hidden ? CADA_OCULTA : CADA_VISIBLE);
+      timer = setTimeout(ciclo, CADA);
     };
     void ciclo();
+    let fuente: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      fuente = new EventSource("/api/notificaciones/en-vivo");
+      fuente.addEventListener("actividad", () => void ciclo());
+      // Un 401 (sesión vencida) la deja cerrada: no se insiste.
+      fuente.onerror = () => {
+        if (fuente?.readyState === EventSource.CLOSED) fuente = null;
+      };
+    }
     const alVolver = () => {
       if (document.hidden) return;
       clearTimeout(timer);
       void ciclo();
     };
     document.addEventListener("visibilitychange", alVolver);
+    // Una acción propia (p. ej. guardar el Checklist) pide traer la bandeja ya.
+    const alActuar = () => {
+      clearTimeout(timer);
+      void ciclo();
+    };
+    window.addEventListener("dmc:actividad", alActuar);
     return () => {
       vivo = false;
       clearTimeout(timer);
+      fuente?.close();
+      window.removeEventListener("dmc:actividad", alActuar);
       document.removeEventListener("visibilitychange", alVolver);
     };
   }, [cargar, avisarNavegador]);
@@ -456,13 +413,9 @@ export default function Campanita({
   const verPropios = bandeja?.configuracion.verPropios ?? true;
   const avisa = (n: Notificacion) =>
     !n.propia && nivelDe(niveles, n.tipo) === "AVISAR";
-  const sinLeer = (n: Notificacion) => n.nueva && !leidas.has(n.id);
-  // El servidor cuenta hasta 99 nuevas; se descuentan las que ya se leyeron aquí.
-  const noLeidas = Math.max(
-    0,
-    (bandeja?.noLeidas ?? 0) -
-      items.filter((n) => n.nueva && leidas.has(n.id)).length,
-  );
+  const sinLeer = (n: Notificacion) => n.nueva;
+  // Solo lo que avisa y no se ha leído (el servidor cuenta hasta 99).
+  const noLeidas = bandeja?.noLeidas ?? 0;
   const mayorId = items.reduce((m, n) => Math.max(m, n.id), 0);
 
   async function marcarTodo(silencioso = false) {
@@ -472,17 +425,18 @@ export default function Campanita({
       noLeidas: 0,
       items: bandeja.items.map((n) => ({ ...n, nueva: false })),
     });
-    guardarLeidas(new Set());
     if (mayorId > 0) await marcarNotificacionesLeidasAction(mayorId);
     if (!silencioso) aviso("Todo marcado como leído.");
   }
 
   function leer(n: Notificacion) {
-    if (!sinLeer(n)) return;
-    const s = new Set(leidas).add(n.id);
-    // Leídas todas una a una: se avanza también en el servidor.
-    if (items.every((x) => !x.nueva || s.has(x.id))) void marcarTodo(true);
-    else guardarLeidas(s);
+    if (!bandeja || !sinLeer(n)) return;
+    setBandeja({
+      ...bandeja,
+      noLeidas: Math.max(0, bandeja.noLeidas - 1),
+      items: bandeja.items.map((x) => (x.id === n.id ? { ...x, nueva: false } : x)),
+    });
+    void marcarNotificacionLeidaAction(n.id);
   }
 
   function abrir() {
@@ -561,7 +515,7 @@ export default function Campanita({
         aria-haspopup="dialog"
         className="icon-btn"
       >
-        <IconoCampana />
+        <Icono nombre="campana" />
         {noLeidas ? (
           <span className="ntf-badge num">
             {noLeidas > 9 ? "9+" : noLeidas}
@@ -583,6 +537,7 @@ export default function Campanita({
               >
                 <div className="m-form">
                   {vista === "ajustes" && bandeja ? (
+                    <div id="ntCfg">
                     <Ajustes
                       usuarioId={usuarioId}
                       permisos={permisos}
@@ -603,8 +558,9 @@ export default function Campanita({
                       }}
                       alCerrar={() => cerrar()}
                     />
+                    </div>
                   ) : (
-                    <>
+                    <div id="ntMain">
                       <header className="m-head ntf-head">
                         <div>
                           <h2 id="ntTitle">Notificaciones</h2>
@@ -641,7 +597,7 @@ export default function Campanita({
                             disabled={!bandeja}
                             onClick={() => setVista("ajustes")}
                           >
-                            <IcoAjustes />
+                            <Icono nombre="ajustes" />
                           </button>
                           <button
                             className="icon-btn"
@@ -792,7 +748,7 @@ export default function Campanita({
                           </p>
                         ) : null}
                       </div>
-                    </>
+                    </div>
                   )}
                 </div>
               </div>
@@ -864,9 +820,7 @@ function Ajustes({
   const [navegador, setNavegador] = useState(
     () => leerLocal(claveNavegador(usuarioId)) === "1",
   );
-  const [sonido, setSonido] = useState(
-    () => leerLocal(claveSonido(usuarioId)) === "1",
-  );
+  const [sonido, setSonido] = useState(Boolean(bandeja.configuracion.sonido));
   const [msgNavegador, setMsgNavegador] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -926,16 +880,13 @@ function Ajustes({
   async function guardar() {
     setGuardando(true);
     setError("");
-    const r = await guardarConfiguracionAvisosAction({ verPropios, niveles });
+    const r = await guardarConfiguracionAvisosAction({ verPropios, sonido, niveles });
     setGuardando(false);
     if (!r.ok || !r.bandeja) {
       setError(r.error ?? "No se pudo guardar.");
       return;
     }
-    // Sonido y avisos del navegador son de este equipo: se guardan aquí.
-    const teniaSonido = leerLocal(claveSonido(usuarioId)) === "1";
-    escribirLocal(claveSonido(usuarioId), sonido ? "1" : null);
-    if (sonido && !teniaSonido) sonar();
+    // Los avisos del navegador son de este equipo (el permiso lo da cada navegador): se guardan aquí.
     const teniaNavegador = leerLocal(claveNavegador(usuarioId)) === "1";
     escribirLocal(claveNavegador(usuarioId), navegador ? "1" : null);
     if (navegador && !teniaNavegador) void suscribirPush();
@@ -954,7 +905,7 @@ function Ajustes({
           aria-label="Volver a las notificaciones"
           onClick={alVolver}
         >
-          <IcoVolver />
+          <Icono nombre="volver" />
         </button>
         <div className="ntf-ct">
           <h2 id="ntCfgTitle">Qué quiero ver</h2>
@@ -986,7 +937,7 @@ function Ajustes({
             <span>
               <b>Mostrar mis propios cambios</b>
               <small>
-                Lo que creas, editas o eliminas, en «Mis cambios». Nunca suma al
+                Lo que creas, editas o eliminas, en &quot;Mis cambios&quot;. Nunca suma al
                 número.
               </small>
             </span>
@@ -1000,7 +951,7 @@ function Ajustes({
             <span>
               <b>Avisos del navegador en este equipo</b>
               <small>
-                Un aviso en pantalla con lo que es «Avisar», aunque estés en
+                Un aviso en pantalla con lo que es &quot;Avisar&quot;, aunque estés en
                 otra pestaña.
               </small>
             </span>
@@ -1016,7 +967,7 @@ function Ajustes({
             />
             <span>
               <b>Sonido al llegar un aviso</b>
-              <small>Un «ding» corto con lo que es «Avisar».</small>
+              <small>Un &quot;ding&quot; corto con lo que es &quot;Avisar&quot;.</small>
             </span>
           </label>
           {msgNavegador ? (

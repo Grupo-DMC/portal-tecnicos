@@ -45,19 +45,12 @@ export const MODULOS: ModuloPermiso[] = [
     ],
   },
   {
-    clave: "reagendas",
-    label: "Reagendas y pendientes",
-    acciones: [
-      { clave: "ver", label: "Ver reagendas y pendientes" },
-      { clave: "gestionar", label: "Marcar el checklist de gestión" },
-    ],
-  },
-  {
     clave: "problemas",
     label: "Problemas",
     acciones: [
       { clave: "ver", label: "Ver problemas" },
       { clave: "editar", label: "Cambiar estado y tipo" },
+      { clave: "gestionar", label: "Marcar el checklist de gestión" },
     ],
   },
   {
@@ -96,15 +89,6 @@ export const MODULOS: ModuloPermiso[] = [
       { clave: "ver", label: "Ver marcas" },
       { clave: "crear", label: "Agregar marcas" },
       { clave: "editar", label: "Editar marcas" },
-    ],
-  },
-  {
-    clave: "contactos",
-    label: "Contactos",
-    acciones: [
-      { clave: "ver", label: "Ver contactos" },
-      { clave: "crear", label: "Agregar contactos" },
-      { clave: "editar", label: "Editar contactos y sus cargos" },
     ],
   },
   {
@@ -164,8 +148,41 @@ export function normalizarPermisosCelular(permisos: readonly string[]): string[]
   return TODOS_LOS_PERMISOS_CELULAR.filter((p) => validos.has(p));
 }
 
+/**
+ * Módulos que salieron del menú pero cuyas pantallas siguen respondiendo en su
+ * dirección: sus permisos siguen valiendo (el administrador los tiene y los
+ * roles conservan lo que ya tenían guardado), pero el editor de roles no los
+ * ofrece ni los cuenta.
+ */
+export const MODULOS_OCULTOS: ModuloPermiso[] = [
+  {
+    clave: "reagendas",
+    label: "Reagendas y pendientes",
+    acciones: [
+      { clave: "ver", label: "Ver reagendas y pendientes" },
+      { clave: "gestionar", label: "Marcar el checklist de gestión de pendientes" },
+    ],
+  },
+];
+
+/** Los permisos que ofrece el editor de roles: los de MODULOS (36). */
+export const PERMISOS_DEL_EDITOR: string[] = MODULOS.flatMap((m) => m.acciones.map((a) => `${m.clave}.${a.clave}`));
+
 /** Todos los permisos que existen: lo que tiene el administrador. */
-export const TODOS_LOS_PERMISOS: string[] = MODULOS.flatMap((m) => m.acciones.map((a) => `${m.clave}.${a.clave}`));
+export const TODOS_LOS_PERMISOS: string[] = [...MODULOS, ...MODULOS_OCULTOS].flatMap((m) =>
+  m.acciones.map((a) => `${m.clave}.${a.clave}`)
+);
+
+/**
+ * Los contactos viven dentro de las fichas de cliente y de sucursal: se ven con
+ * la ficha y se agregan o editan con el permiso de editarla.
+ */
+export function puedeVerContactos(permisos: readonly string[]): boolean {
+  return tiene(permisos, "clientes.ver") || tiene(permisos, "sucursales.ver");
+}
+export function puedeEditarContactos(permisos: readonly string[]): boolean {
+  return tiene(permisos, "clientes.editar") || tiene(permisos, "sucursales.editar");
+}
 
 /**
  * Lo que podía hacer un coordinador antes de que existieran los roles: todo

@@ -430,6 +430,13 @@ export async function editarActa(entrada: EdicionActaEntrada, ctx: ContextoEdici
     fotosGiradas,
     nombres
   );
+  // La tienda volvió a firmar: reemplaza la imagen, el nombre y el RUT bajo la firma.
+  const firmaNueva = entrada.firmaNueva ? decodificarImagen(entrada.firmaNueva.dataUrl) : null;
+  if (entrada.firmaNueva && !firmaNueva) return { ok: false, error: "La firma no se pudo leer. Vuelve a firmar." };
+  if (entrada.firmaNueva) {
+    cambios.lineas.push({ seccion: "Firma", texto: `La tienda volvió a firmar: ${txt(entrada.firmaNueva.nombre)}.` });
+    cambios.firma = null;
+  }
   if (!cambios.lineas.length) return { ok: false, error: "No cambiaste nada: el acta quedó como estaba." };
   const secciones = [...new Set(cambios.lineas.map((l) => l.seccion))];
 
@@ -510,6 +517,20 @@ export async function editarActa(entrada: EdicionActaEntrada, ctx: ContextoEdici
             ["firma", sql.BigInt, cambios.firma.id],
             ["nombre", sql.NVarChar(120), cambios.firma.nombre],
             ["rut", sql.VarChar(12), cambios.firma.rut],
+          ])
+        );
+      }
+
+      if (entrada.firmaNueva && firmaNueva) {
+        await ej.ejecutar(
+          `UPDATE ${T.visita_firma}
+              SET nombre = @nombre, rut = @rut, contenido = @contenido,
+                  firmado_en = SYSDATETIME(), actualizado_en = SYSDATETIME()
+            WHERE visita_id = @id AND rol = 'TIENDA'`,
+          p([
+            ["nombre", sql.NVarChar(120), txt(entrada.firmaNueva.nombre)],
+            ["rut", sql.VarChar(12), entrada.firmaNueva.rut || null],
+            ["contenido", sql.VarBinary(sql.MAX), firmaNueva.bytes],
           ])
         );
       }

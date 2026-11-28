@@ -7,7 +7,8 @@ import Tag from "@/components/Tag";
 import EstadoActivo from "@/components/ui/EstadoActivo";
 import { describirAlcance, type Contacto } from "@/lib/ui/contactos";
 import { sinTildes } from "@/lib/ui/formato";
-import { puede, useReferencias } from "@/lib/ui/referencias";
+import { useReferencias } from "@/lib/ui/referencias";
+import { puedeEditarContactos } from "@/lib/permisos";
 
 /** Todos los contactos con sus cargos y alcances. El alta y la edición son las mismas de las fichas. */
 export default function ContactosLista({ contactos }: { contactos: Contacto[] }) {
@@ -41,7 +42,7 @@ export default function ContactosLista({ contactos }: { contactos: Contacto[] })
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
-          {puede(ref, "contactos.crear") ? (
+          {puedeEditarContactos(ref.permisos) ? (
             <button type="button" className="btn btn-primary ml-auto" onClick={() => setDialogo({ contacto: null })}>
               Nuevo contacto
             </button>
@@ -70,7 +71,7 @@ export default function ContactosLista({ contactos }: { contactos: Contacto[] })
                     ))}
                   </div>
                 </div>
-                {puede(ref, "contactos.editar") ? (
+                {puedeEditarContactos(ref.permisos) ? (
                   <button type="button" className="btn btn-ghost flex-none" onClick={() => setDialogo({ contacto: c })}>
                     Editar
                   </button>

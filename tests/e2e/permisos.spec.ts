@@ -32,7 +32,7 @@ test.describe("permisos por rol", () => {
 
     await page.getByRole("button", { name: "Ir al panel de técnico" }).first().click();
     await expect(page).toHaveURL(/\/tecnico/);
-    await expect(page.getByText("Panel de técnico", { exact: true })).toBeVisible();
+    await expect(page.getByText("Estás en el panel de técnico", { exact: true })).toBeVisible();
 
     // Trabajando como técnico, el panel no se abre por la dirección.
     for (const ruta of ["/admin", "/admin/usuarios"]) {

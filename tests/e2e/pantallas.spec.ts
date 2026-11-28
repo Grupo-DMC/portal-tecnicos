@@ -139,10 +139,11 @@ for (const ancho of ANCHOS) {
     await revisar(page, "dlg-cliente", ancho, carpeta);
     await page.keyboard.press("Escape");
     await expect.soft(page.getByRole("dialog"), "Esc no cierra un panel sin cambios").toHaveCount(0);
+    // Como la demo (#mCli › closeDialog): Esc cierra el panel aunque tenga algo escrito.
     await page.getByRole("button", { name: "Nuevo cliente" }).click();
     await page.getByLabel("Razón social").fill("Algo");
     await page.keyboard.press("Escape");
-    await expect.soft(page.getByText("¿Descartar lo escrito?"), "Esc con cambios no pregunta").toBeVisible();
+    await expect.soft(page.getByRole("dialog"), "Esc no cierra el panel con cambios").toHaveCount(0);
 
     await page.goto("/admin/sucursales");
     await page.getByRole("button", { name: "Nueva sucursal" }).click();
@@ -165,11 +166,13 @@ for (const ancho of ANCHOS) {
     await revisar(page, "problemas-checklist", ancho, carpeta);
 
     await page.goto("/admin/checklist");
-    for (const pestana of ["Tipos de problema", "Trabajos", "Estados", "Acta"]) {
-      await page.getByRole("tab", { name: pestana, exact: true }).click();
+    for (const pestana of ["Tipos de problema", "Todos los trabajos", "Estados del problema", "Secciones del acta"]) {
+      await page.getByRole("tab", { name: new RegExp(`^${pestana}`) }).click();
       await revisar(page, `checklist-${pestana.split(" ")[0].toLowerCase()}`, ancho, carpeta);
     }
-    await page.getByRole("button", { name: "Así lo ve el técnico" }).click();
+    // Bajo 1180 px el celular se muestra con «Ver como el técnico»; arriba, siempre está al lado.
+    const verComo = page.getByRole("button", { name: "Ver como el técnico" });
+    if (await verComo.isVisible()) await verComo.click();
     await revisar(page, "checklist-vista", ancho, carpeta);
 
     await page.goto("/admin/usuarios");
@@ -196,9 +199,9 @@ for (const ancho of ANCHOS) {
     for (const [nombre, ruta] of [
       ["t-inicio", "/tecnico"],
       ["t-visitas", "/tecnico/visitas"],
-      ["t-cuenta", "/tecnico/perfil"],
-      ["t-cerrada", `/tecnico/visitas/${folios.cerrada}`],
-      ["t-abierta", `/tecnico/visitas/${folios.abierta}`],
+      ["t-cuenta", "/tecnico/cuenta"],
+      ["t-cerrada", `/tecnico/visita/${folios.cerrada}`],
+      ["t-abierta", `/tecnico/visita/${folios.abierta}`],
     ]) {
       await page.goto(ruta);
       await revisar(page, nombre, ancho, carpeta);
@@ -209,10 +212,9 @@ for (const ancho of ANCHOS) {
 
     // El formulario del acta, con la visita recién iniciada. Solo una vez: queda en curso.
     if (ancho === ANCHOS[0]) {
-      await page.goto(`/tecnico/visitas/${folios.abierta}`);
+      await page.goto(`/tecnico/visita/${folios.abierta}`);
       await page.getByRole("button", { name: "Iniciar visita" }).click();
-      await page.getByRole("button", { name: /^Iniciar|Sí, iniciar|Confirmar/ }).last().click({ timeout: 3000 }).catch(() => {});
-      await expect.soft(page).toHaveURL(/formulario/);
+      await expect.soft(page).toHaveURL(/\/acta$/);
       await revisar(page, "t-formulario", ancho, carpeta);
     }
     expect(avisos).toEqual([]);

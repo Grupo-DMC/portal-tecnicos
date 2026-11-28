@@ -106,6 +106,7 @@ export const edicionActaEntrada = z.object({
   fotosGiradas: arreglo(fotoGirada, 60).optional(),
   videosIds: arreglo(idPositivo, 30),
   videosInternosIds: arreglo(idPositivo, 30),
+  firmaNueva: firmaActa.nullable().optional(),
 });
 
 // ── Borrador ───────────────────────────────────────────────────────────────

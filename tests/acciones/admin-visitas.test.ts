@@ -550,16 +550,20 @@ describe("checklist", () => {
 });
 
 describe("recuperación de contraseña (panel)", () => {
-  it("atender una solicitud audita con el id de la cuenta afectada", async () => {
+  it("atender una solicitud genera la clave en el servidor, la devuelve una vez y audita", async () => {
     vi.mocked(atenderSolicitudPassword).mockResolvedValue({ usuarioId: 42 } as never);
-    expect((await admin.atenderSolicitudPasswordAction(7, "Clave-Temporal-123")).ok).toBe(true);
-    expect(atenderSolicitudPassword).toHaveBeenCalledWith(7, "Clave-Temporal-123", expect.objectContaining({ usuario: expect.anything() }));
+    const r = await admin.atenderSolicitudPasswordAction(7);
+    expect(r.ok).toBe(true);
+    expect(r.clave).toMatch(/^[A-Za-z2-9]{5}[#$%&*+?][A-Za-z2-9]{6}$/);
+    expect(atenderSolicitudPassword).toHaveBeenCalledWith(7, r.clave, expect.objectContaining({ usuario: expect.anything() }));
     expect(auditar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ accion: "password.reseteo", entidadId: 42, detalle: { solicitudId: 7 } }));
   });
 
   it("si la capa de datos rechaza la clave (política), no audita", async () => {
     vi.mocked(atenderSolicitudPassword).mockResolvedValue({ error: "La contraseña es demasiado corta." } as never);
-    expect((await admin.atenderSolicitudPasswordAction(7, "x")).error).toBe("La contraseña es demasiado corta.");
+    const r = await admin.atenderSolicitudPasswordAction(7);
+    expect(r.error).toBe("La contraseña es demasiado corta.");
+    expect(r.clave).toBeUndefined();
     expect(auditar).not.toHaveBeenCalled();
   });
 

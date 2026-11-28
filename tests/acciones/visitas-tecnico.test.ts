@@ -17,12 +17,14 @@ import {
 } from "@/app/actions/visitas";
 import {
   cambiarEstadoVisita,
-  crearEIniciarVisita,
+  crearVisita,
   getEquipoDeVisita,
   getVisitaCompletaPorFolio,
   guardarActa,
   iniciarVisita,
+  otraEnCurso,
 } from "@/lib/data/visitas";
+import { hoyISO, sumarDias } from "@/lib/ui/fecha";
 import { registrarPersonaLocal } from "@/lib/data/personas-local";
 import { getSucursal } from "@/lib/data/maestros";
 import { cargoDelChecklist, listarMotivos } from "@/lib/data/catalogos";
@@ -34,7 +36,7 @@ import { TECNICO_PRUEBA, entrarComo, salir } from "../helpers/sesion";
 const MIO = TECNICO_PRUEBA.id;
 
 const visitaMia = (extra: Record<string, unknown> = {}) =>
-  ({ id: 100, folio: "V-1", tecnicoId: MIO, tecnicoAyudanteId: null, responsableNombre: "Local", sucursalId: 9, ...extra }) as never;
+  ({ id: 100, folio: "V-1", tecnicoId: MIO, tecnicoAyudanteId: null, responsableNombre: "Local", sucursalId: 9, fechaProgramada: hoyISO(), ...extra }) as never;
 
 const acta = (extra: Record<string, unknown> = {}) => ({
   folio: "V-1",
@@ -77,8 +79,25 @@ describe("iniciarVisitaAction", () => {
     vi.mocked(iniciarVisita).mockResolvedValue(null as never);
     expect(await iniciarVisitaAction("V-1")).toEqual({ ok: true });
     expect(iniciarVisita).toHaveBeenCalledWith("V-1", "Local", { tecnicoId: MIO, usuarioId: 3 });
-    expect(revalidatePath).toHaveBeenCalledWith("/tecnico");
-    expect(revalidatePath).toHaveBeenCalledWith("/tecnico/visitas/V-1");
+    expect(revalidatePath).toHaveBeenCalledWith("/tecnico", "layout");
+    expect(revalidatePath).toHaveBeenCalledWith("/tecnico/visita/V-1");
+  });
+
+  it("solo se inicia el mismo día: una visita de mañana todavía no", async () => {
+    vi.mocked(getVisitaCompletaPorFolio).mockResolvedValue(visitaMia({ fechaProgramada: sumarDias(hoyISO(), 1) }));
+    const r = await iniciarVisitaAction("V-1");
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/^Se puede iniciar el /);
+    expect(iniciarVisita).not.toHaveBeenCalled();
+  });
+
+  it("una sola visita en curso a la vez", async () => {
+    vi.mocked(otraEnCurso).mockResolvedValue("V-9");
+    expect(await iniciarVisitaAction("V-1")).toEqual({
+      ok: false,
+      error: "Ya tienes en curso V-9. Termínala o reagéndala antes de iniciar otra.",
+    });
+    expect(iniciarVisita).not.toHaveBeenCalled();
   });
 
   it("un folio que no es un folio se trata igual que una visita ajena", async () => {
@@ -376,12 +395,8 @@ describe("crearVisitaTecnicoAction (agregar visita desde el celular)", () => {
     sucursalId: 9,
     motivoCodigo: "VISITA",
     motivosCodigos: ["VISITA"],
-    fecha: "2026-10-28",
+    fecha: hoyISO(),
     hora: null,
-    tecnicoAyudanteId: null,
-    responsableNombre: "María Soto",
-    responsableRut: "11.111.111-1",
-    responsableTelefono: "+56911111111",
     trabajo: "Revisar antenas",
     ...extra,
   });
@@ -392,34 +407,29 @@ describe("crearVisitaTecnicoAction (agregar visita desde el celular)", () => {
       { codigo: "VISITA", nombre: "Visita preventiva" },
       { codigo: "INSTALACION", nombre: "Instalación de las antenas" },
     ] as never);
-    vi.mocked(crearEIniciarVisita).mockResolvedValue({ folio: "V-77" } as never);
+    vi.mocked(crearVisita).mockResolvedValue({ folio: "V-77" } as never);
   });
 
-  it("crea la visita asignada al técnico, ya iniciada, y devuelve el folio", async () => {
+  it("crea la visita programada a nombre del técnico, desde terreno, y devuelve el folio", async () => {
     const r = await crearVisitaTecnicoAction(pedido());
     expect(r).toEqual({ ok: true, folio: "V-77" });
-    expect(crearEIniciarVisita).toHaveBeenCalledWith(
+    expect(crearVisita).toHaveBeenCalledWith(
       expect.objectContaining({
         clienteId: 4,
         sucursalId: 9,
         tecnicoId: MIO,
         creadaEnTerreno: true,
-        fechaProgramada: "2026-10-28",
+        fechaProgramada: hoyISO(),
         trabajoSolicitado: "Revisar antenas",
       }),
-      { tecnicoId: MIO, usuarioId: 3 }
+      3
     );
-  });
-
-  it("sin texto de trabajo deja uno por defecto que dice que fue en terreno", async () => {
-    await crearVisitaTecnicoAction(pedido({ trabajo: "  " }));
-    expect(vi.mocked(crearEIniciarVisita).mock.calls[0][0].trabajoSolicitado).toMatch(/fuera de la planificación/);
   });
 
   it("sin el permiso «celular.crearVisita» no se crea nada", async () => {
     entrarComo("tecnico", { permisos: ["celular.estado"] });
     expect((await crearVisitaTecnicoAction(pedido())).error).toMatch(/no puede agregar visitas/);
-    expect(crearEIniciarVisita).not.toHaveBeenCalled();
+    expect(crearVisita).not.toHaveBeenCalled();
   });
 
   it("sin técnico asociado, tampoco", async () => {
@@ -427,13 +437,14 @@ describe("crearVisitaTecnicoAction (agregar visita desde el celular)", () => {
     expect((await crearVisitaTecnicoAction(pedido())).ok).toBe(false);
   });
 
-  it("una sucursal que no existe, sin motivo o sin fecha, se rechaza", async () => {
+  it("una sucursal que no existe, sin motivo, sin fecha o con fecha pasada, se rechaza", async () => {
     vi.mocked(getSucursal).mockResolvedValue(null as never);
-    expect((await crearVisitaTecnicoAction(pedido())).error).toBe("Elige la sucursal donde estás.");
+    expect((await crearVisitaTecnicoAction(pedido())).error).toBe("Elige la sucursal.");
     vi.mocked(getSucursal).mockResolvedValue({ id: 9, clienteId: 4 } as never);
-    expect((await crearVisitaTecnicoAction(pedido({ motivoCodigo: "" }))).error).toBe("Marca al menos un motivo de la visita.");
-    expect((await crearVisitaTecnicoAction(pedido({ fecha: "" }))).error).toBe("Elige la fecha de la visita.");
-    expect(crearEIniciarVisita).not.toHaveBeenCalled();
+    expect((await crearVisitaTecnicoAction(pedido({ motivoCodigo: "" }))).error).toBe("Marca al menos un motivo.");
+    expect((await crearVisitaTecnicoAction(pedido({ fecha: "" }))).error).toBe("Elige la fecha.");
+    expect((await crearVisitaTecnicoAction(pedido({ fecha: sumarDias(hoyISO(), -1) }))).error).toBe("No puede ser anterior a hoy.");
+    expect(crearVisita).not.toHaveBeenCalled();
   });
 
   it("una instalación exige hora; cualquier otro motivo no", async () => {
@@ -443,20 +454,8 @@ describe("crearVisitaTecnicoAction (agregar visita desde el celular)", () => {
     expect((await crearVisitaTecnicoAction(pedido())).ok).toBe(true);
   });
 
-  it("basta una instalación entre varios motivos para exigir la hora", async () => {
-    const r = await crearVisitaTecnicoAction(pedido({ motivosCodigos: ["VISITA", "INSTALACION"] }));
-    expect(r.error).toBe("La hora es obligatoria para instalaciones.");
-  });
-
-  it("el ayudante tiene que ser otro técnico", async () => {
-    expect((await crearVisitaTecnicoAction(pedido({ tecnicoAyudanteId: MIO }))).error).toBe("El ayudante tiene que ser otro técnico, no tú.");
-    expect((await crearVisitaTecnicoAction(pedido({ tecnicoAyudanteId: 55 }))).ok).toBe(true);
-  });
-
-  it("si crear/iniciar devuelve un error de negocio, se muestra; si lanza, es genérico", async () => {
-    vi.mocked(crearEIniciarVisita).mockResolvedValueOnce({ error: "Ya tienes otra visita en curso." } as never);
-    expect(await crearVisitaTecnicoAction(pedido())).toEqual({ ok: false, error: "Ya tienes otra visita en curso." });
-    vi.mocked(crearEIniciarVisita).mockRejectedValueOnce(new Error("boom"));
+  it("si guardar lanza, el error es genérico", async () => {
+    vi.mocked(crearVisita).mockRejectedValueOnce(new Error("boom"));
     expect((await crearVisitaTecnicoAction(pedido())).error).toMatch(/Revisa la conexión/);
   });
 });

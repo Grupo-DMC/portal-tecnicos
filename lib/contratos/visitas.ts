@@ -55,6 +55,8 @@ export interface ProblemaSinResolver {
   folio: string;
   /** Si ya hay otra visita agendada para resolverlo, su folio. */
   agendadoEn: string | null;
+  /** El técnico de la visita donde se levantó («Nombre Apellido»). Solo lo trae problemasPorResolver. */
+  levantadoPor?: string | null;
 }
 
 /** Lo que se le cambia a una visita. Lo que no viene, no se toca. */

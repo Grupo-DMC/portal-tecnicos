@@ -11,7 +11,13 @@ export default async function ProblemasPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!(await sesionCon("problemas.ver"))) return <SinAcceso />;
-  // «Ver problemas» del Panel llega con el tipo elegido.
-  const { tipo } = await searchParams;
-  return <ProblemasView datos={await getPanelProblemas()} tipoInicial={typeof tipo === "string" ? tipo.slice(0, 40) : ""} />;
+  // «Ver problemas» del Panel llega con el tipo elegido; la ficha del cliente, con el cliente.
+  const { tipo, cliente } = await searchParams;
+  return (
+    <ProblemasView
+      datos={await getPanelProblemas()}
+      tipoInicial={typeof tipo === "string" ? tipo.slice(0, 40) : ""}
+      clienteInicial={typeof cliente === "string" && /^\d{1,18}$/.test(cliente) ? cliente : ""}
+    />
+  );
 }

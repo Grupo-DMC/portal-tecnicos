@@ -82,6 +82,39 @@ const TRAZOS = {
   adelante: <path d="m9 6 6 6-6 6" />,
   salir: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />,
   cambiar: <path d="M7 7h13l-4-4M17 17H4l4 4" />,
+  // Campanita y Mi cuenta (panel-operacion.html: .side-bell, #ntCfgBtn, .mc-ava-btn, .mc-dev).
+  campana: (
+    <>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" />
+      <path d="M10 20a2 2 0 0 0 4 0" />
+    </>
+  ),
+  ajustes: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>
+  ),
+  volver: <path d="m15 6-6 6 6 6" />,
+  camara: (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3v11H4Z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </>
+  ),
+  pc: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  celular: (
+    <>
+      <rect x="7" y="2" width="10" height="20" rx="2" />
+      <path d="M11 18h2" />
+    </>
+  ),
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;

@@ -24,9 +24,22 @@ function Icono() {
   );
 }
 
-function Boton({ destino, variante }: { destino: Modo; variante: "menu" | "barra" | "franja" }) {
+type Variante = "menu" | "barra" | "franja" | "tp";
+
+function Boton({ destino, variante }: { destino: Modo; variante: Variante }) {
   const { pending } = useFormStatus();
   const texto = <Espera activo={pending} accion="Cambiando de panel">{TEXTO[destino].largo}</Espera>;
+  if (variante === "tp") {
+    // La franja del panel de técnico (.tp-admin de panel-operacion.html).
+    return (
+      <button type="submit" disabled={pending}>
+        <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 7h13l-4-4M17 17H4l4 4" />
+        </svg>
+        {texto}
+      </button>
+    );
+  }
   if (variante === "barra") {
     return (
       <button
@@ -75,7 +88,7 @@ export default function CambiarPanel({
   desde: Modo;
   /** El panel al que pasa. */
   destino: Modo;
-  variante: "menu" | "barra" | "franja";
+  variante: Variante;
 }) {
   const uid = useUsuarioLocal();
   return (

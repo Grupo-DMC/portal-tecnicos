@@ -102,3 +102,6 @@ sql/Emigracion-Final.sql
 
 .vercel
 .env*
+
+# capturas de comparación generadas por scripts/capturas-*.mjs
+/docs/capturas/

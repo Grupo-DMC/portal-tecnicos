@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { sinTildes } from "@/lib/ui/formato";
+import { useMemo, useRef, useState } from "react";
+import { normalizar } from "@/lib/ui/normalizar";
+import { CapaFlotante, useCerrarFlotante, useFlotante } from "@/components/ui/Flotante";
 
 export interface OpcionSelect {
   v: string;
@@ -54,24 +55,20 @@ export default function SelectBuscable({
   const [texto, setTexto] = useState("");
   const [resaltado, setResaltado] = useState(0);
   const caja = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
+  const estilo = useFlotante(abierto, campo, lista, { altoMaximo: 260 });
 
   const elegida = opciones.find((o) => o.v === valor) ?? null;
 
   const filtradas = useMemo(() => {
-    const q = sinTildes(texto.trim());
+    const q = normalizar(texto);
     if (!q) return opciones;
-    return opciones.filter((o) => sinTildes(o.t).includes(q));
+    return opciones.filter((o) => normalizar(o.t).includes(q));
   }, [opciones, texto]);
 
-  // Un clic fuera cierra la lista y descarta lo tecleado sin elegir.
-  useEffect(() => {
-    if (!abierto) return;
-    const fuera = (e: MouseEvent) => {
-      if (caja.current && !caja.current.contains(e.target as Node)) cerrar();
-    };
-    document.addEventListener("mousedown", fuera);
-    return () => document.removeEventListener("mousedown", fuera);
-  }, [abierto]);
+  // Esc o un clic fuera cierran la lista y descartan lo tecleado sin elegir.
+  useCerrarFlotante(abierto, () => cerrar(), [caja, lista]);
 
   function cerrar() {
     setAbierto(false);
@@ -85,7 +82,6 @@ export default function SelectBuscable({
   }
 
   function onTeclas(e: React.KeyboardEvent) {
-    if (e.key === "Escape") return cerrar();
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setAbierto(true);
@@ -107,6 +103,7 @@ export default function SelectBuscable({
   return (
     <div ref={caja} className="relative">
       <input
+        ref={campo}
         id={id}
         role="combobox"
         aria-expanded={abierto}
@@ -126,7 +123,8 @@ export default function SelectBuscable({
           setResaltado(0);
         }}
         onKeyDown={onTeclas}
-        className={`${claseCampo} pr-9.5 ${className}`}
+        className={`${claseCampo} pr-9.5 truncate ${className}`}
+        title={!abierto && elegida ? elegida.t : undefined}
       />
       <svg
         width="16"
@@ -142,10 +140,13 @@ export default function SelectBuscable({
       </svg>
 
       {abierto ? (
+        <CapaFlotante>
         <div
+          ref={lista}
           id={id ? `${id}-lista` : undefined}
           role="listbox"
-          className="absolute left-0 right-0 top-full z-30 max-h-[260px] overflow-y-auto bg-[var(--color-bg)] border border-[var(--color-line)] rounded-[14px] shadow-[0_6px_18px_rgba(0,0,0,.18)]"
+          style={estilo}
+          className="overflow-y-auto bg-[var(--color-bg)] border border-[var(--color-line)] rounded-[14px] shadow-[0_6px_18px_rgba(0,0,0,.18)]"
         >
           {filtradas.map((o, i) => {
             const activo = o.v === valor;
@@ -171,7 +172,9 @@ export default function SelectBuscable({
                 ) : (
                   <span className="w-3.5" />
                 )}
-                <span className="flex-1 min-w-0">{o.t}</span>
+                <span className="flex-1 min-w-0 truncate" title={o.t}>
+                  {o.t}
+                </span>
               </button>
             );
           })}
@@ -200,6 +203,7 @@ export default function SelectBuscable({
             </button>
           ) : null}
         </div>
+        </CapaFlotante>
       ) : null}
     </div>
   );

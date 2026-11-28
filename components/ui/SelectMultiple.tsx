@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { sinTildes } from "@/lib/ui/formato";
+import { normalizar } from "@/lib/ui/normalizar";
+import { CapaFlotante, useCerrarFlotante, useFlotante } from "@/components/ui/Flotante";
 import type { OpcionSelect } from "@/components/ui/SelectBuscable";
 
 /**
@@ -33,6 +34,9 @@ export default function SelectMultiple({
   const [texto, setTexto] = useState("");
   const [borrador, setBorrador] = useState<string[]>(valores);
   const caja = useRef<HTMLDivElement>(null);
+  const disparador = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const estilo = useFlotante(abierto, disparador, panel);
 
   // Con la lista cerrada manda lo que dice la URL.
   useEffect(() => {
@@ -40,9 +44,9 @@ export default function SelectMultiple({
   }, [valores, abierto]);
 
   const filtradas = useMemo(() => {
-    const q = sinTildes(texto.trim());
+    const q = normalizar(texto);
     if (!q) return opciones;
-    return opciones.filter((o) => sinTildes(o.t).includes(q));
+    return opciones.filter((o) => normalizar(o.t).includes(q));
   }, [opciones, texto]);
 
   function cerrar() {
@@ -52,16 +56,15 @@ export default function SelectMultiple({
     if (!igual) onChange(borrador);
   }
 
-  // Un clic fuera cierra la lista y entrega lo marcado.
-  useEffect(() => {
-    if (!abierto) return;
-    const fuera = (e: MouseEvent) => {
-      if (caja.current && !caja.current.contains(e.target as Node)) cerrar();
-    };
-    document.addEventListener("mousedown", fuera);
-    return () => document.removeEventListener("mousedown", fuera);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abierto, borrador, valores]);
+  // Esc o un clic fuera cierran la lista y entregan lo marcado; Esc devuelve el foco al botón.
+  useCerrarFlotante(
+    abierto,
+    (porTecla) => {
+      cerrar();
+      if (porTecla) disparador.current?.focus();
+    },
+    [caja, panel]
+  );
 
   const alternar = (v: string) =>
     setBorrador((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]));
@@ -73,16 +76,15 @@ export default function SelectMultiple({
   return (
     <div ref={caja} className="relative">
       <button
+        ref={disparador}
         id={id}
         type="button"
         role="combobox"
+        aria-controls={id ? `${id}-lista` : undefined}
         aria-expanded={abierto}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
         onClick={() => (abierto ? cerrar() : setAbierto(true))}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && abierto) cerrar();
-        }}
         className="input pr-9.5 text-left truncate cursor-pointer"
         style={{ opacity: nombres.length === 0 ? 0.75 : 1 }}
       >
@@ -102,15 +104,13 @@ export default function SelectMultiple({
       </svg>
 
       {abierto ? (
-        <div className="absolute left-0 right-0 top-full z-30 bg-[var(--color-bg)] border border-[var(--color-line)] rounded-[14px] shadow-[0_6px_18px_rgba(0,0,0,.18)]">
+        <CapaFlotante>
+        <div ref={panel} style={estilo} className="flex flex-col bg-[var(--color-bg)] border border-[var(--color-line)] rounded-[14px] shadow-[0_6px_18px_rgba(0,0,0,.18)]">
           {opciones.length >= 7 ? (
             <input
               autoFocus
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") cerrar();
-              }}
               placeholder={placeholder}
               aria-label={placeholder}
               autoComplete="off"
@@ -118,7 +118,7 @@ export default function SelectMultiple({
               className="input border-0 border-b border-[var(--color-divider)]"
             />
           ) : null}
-          <div id={id ? `${id}-lista` : undefined} role="listbox" aria-multiselectable className="max-h-[260px] overflow-y-auto">
+          <div id={id ? `${id}-lista` : undefined} role="listbox" aria-multiselectable className="max-h-[260px] min-h-0 flex-1 overflow-y-auto">
             {filtradas.map((o) => {
               const marcada = borrador.includes(o.v);
               return (
@@ -141,7 +141,9 @@ export default function SelectMultiple({
                       </svg>
                     ) : null}
                   </span>
-                  <span className="flex-1 min-w-0">{o.t}</span>
+                  <span className="flex-1 min-w-0 truncate" title={o.t}>
+                    {o.t}
+                  </span>
                 </button>
               );
             })}
@@ -165,6 +167,7 @@ export default function SelectMultiple({
             </button>
           </div>
         </div>
+        </CapaFlotante>
       ) : null}
     </div>
   );

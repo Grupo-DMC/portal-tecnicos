@@ -8,6 +8,7 @@ import type { BandejaNotificaciones, Notificacion } from "@/lib/notificaciones";
 
 const acciones = vi.hoisted(() => ({
   marcarNotificacionesLeidasAction: vi.fn(async () => ({ ok: true })),
+  marcarNotificacionLeidaAction: vi.fn(async () => ({ ok: true })),
   guardarConfiguracionAvisosAction: vi.fn(),
 }));
 vi.mock("@/app/actions/notificaciones", () => acciones);
@@ -55,6 +56,7 @@ beforeEach(() => {
   datos = bandeja();
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(datos), { status: 200 })));
   acciones.marcarNotificacionesLeidasAction.mockClear();
+  acciones.marcarNotificacionLeidaAction.mockClear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -127,7 +129,8 @@ describe("Campanita", () => {
     expect(sinEnlace).toHaveClass("unread");
     await u.click(sinEnlace);
     expect(campana).toHaveAccessibleName("Notificaciones, 1 aviso nuevo");
-    expect(JSON.parse(window.localStorage.getItem("dmc:ntf-leidas:7")!)).toEqual([5]);
+    // Se guarda en el servidor, por cuenta (migración 049), no en el navegador.
+    expect(acciones.marcarNotificacionLeidaAction).toHaveBeenCalledWith(5);
     expect(acciones.marcarNotificacionesLeidasAction).not.toHaveBeenCalled();
 
     // Reabrir (el enlace cerró la hoja) y marcar todo.

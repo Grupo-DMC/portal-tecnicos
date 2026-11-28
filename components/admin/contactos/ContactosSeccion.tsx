@@ -6,7 +6,8 @@ import ContactoDialogo from "@/components/admin/contactos/ContactoDialogo";
 import Confirmar, { type ConfirmarCfg } from "@/components/ui/Confirmar";
 import Tag from "@/components/Tag";
 import { quitarCargoContactoAction } from "@/app/actions/contactos";
-import { puede, useReferencias } from "@/lib/ui/referencias";
+import { useReferencias } from "@/lib/ui/referencias";
+import { puedeEditarContactos } from "@/lib/permisos";
 import type { CargoContacto, Contacto } from "@/lib/ui/contactos";
 
 /** Una línea de la lista: un contacto, el cargo por el que figura y de dónde viene. */
@@ -52,7 +53,7 @@ export default function ContactosSeccion({
   const [confirmar, setConfirmar] = useState<ConfirmarCfg | null>(null);
   const [error, setError] = useState<string | null>(null);
   const porId = new Map(contactos.map((c) => [c.id, c]));
-  const puedeEditar = puede(ref, "contactos.editar");
+  const puedeEditar = puedeEditarContactos(ref.permisos);
 
   function pedirQuitar(c: Contacto, f: FilaContacto) {
     if (f.cargoId === null) return;
@@ -79,7 +80,7 @@ export default function ContactosSeccion({
       <div className="flex items-center gap-2.5 flex-wrap">
         <h2 className="font-semibold text-lead m-0">{titulo}</h2>
         <span className="text-cap opacity-60">{filas.length}</span>
-        {cargoInicial && puede(ref, "contactos.crear") ? (
+        {cargoInicial && puedeEditarContactos(ref.permisos) ? (
           <button type="button" className="btn btn-secondary ml-auto" onClick={() => setDialogo({ contacto: null })}>
             Agregar contacto
           </button>

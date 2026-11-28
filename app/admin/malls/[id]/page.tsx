@@ -1,10 +1,8 @@
-import { autoriaDeBaja } from "@/lib/ui/estado-activo";
 import { notFound } from "next/navigation";
 import SinAcceso from "@/components/admin/SinAcceso";
-import FichaVisitas from "@/components/admin/maestros/FichaVisitas";
-import type { DatoFicha } from "@/components/admin/maestros/FichaPartes";
-import { getMall, listarClientes, listarSucursales } from "@/lib/data/maestros";
-import { getFilasFicha } from "@/lib/data/visitas-lista";
+import MallFicha from "@/components/admin/malls/MallFicha";
+import { getMall } from "@/lib/data/maestros";
+import { fichaDeMall, historialDeMall } from "@/lib/data/malls-ficha";
 import { sesionCon } from "@/lib/auth";
 import { hoyISO } from "@/lib/ui/fecha";
 
@@ -14,55 +12,15 @@ export default async function MallFichaPage({ params }: { params: Promise<{ id: 
   if (!(await sesionCon("malls.ver"))) return <SinAcceso />;
   const { id } = await params;
   const mallId = Number(id);
-  if (!Number.isInteger(mallId)) notFound();
+  if (!Number.isInteger(mallId) || mallId <= 0) notFound();
 
   const verVisitas = Boolean(await sesionCon("visitas.ver"));
-  const verTiendas = Boolean(await sesionCon("sucursales.ver"));
-  const [m, tiendas, filas] = await Promise.all([
+  const hoy = hoyISO();
+  const [m, ficha, historial] = await Promise.all([
     getMall(mallId),
-    listarSucursales({ mallId }),
-    verVisitas ? getFilasFicha({ mallId }) : Promise.resolve([]),
+    verVisitas ? fichaDeMall(mallId, hoy) : Promise.resolve(null),
+    verVisitas ? historialDeMall(mallId, { q: "", estado: "", clienteId: 0, pagina: 1 }) : Promise.resolve(null),
   ]);
   if (!m) notFound();
-  // Solo los clientes de sus tiendas: para nombrarlos en la lista.
-  const clientes = await listarClientes({ ids: [...new Set(tiendas.map((s) => s.clienteId))] });
-  const activas = tiendas.filter((s) => s.activo);
-  const nClientes = new Set(activas.map((s) => s.clienteId)).size;
-  const nombreCliente = (id: number) => clientes.find((c) => c.id === id)?.nombreFantasia ?? "—";
-
-  const datos: DatoFicha[] = [
-    { label: "Dirección", valor: m.direccion },
-    { label: "Comuna · región", valor: [m.comuna, m.region].filter(Boolean).join(" · ") },
-    { label: "Tiendas activas", valor: `${activas.length} · de ${nClientes} ${nClientes === 1 ? "cliente" : "clientes"}` },
-    { label: "Tiendas inactivas", valor: tiendas.length - activas.length ? String(tiendas.length - activas.length) : "" },
-    { label: "Por qué está inactivo", valor: m.activo ? "" : (m.motivoInactivo ?? "") },
-    { label: "Quién lo desactivó", valor: m.baja ? autoriaDeBaja(m.baja) : "" },
-  ].filter((d) => d.valor);
-
-  return (
-    <FichaVisitas
-      modo="mall"
-      titulo={m.nombre}
-      subtitulo={[m.direccion, m.comuna, m.region].filter(Boolean).join(" · ")}
-      activo={m.activo}
-      volver={{ href: "/admin/malls", label: "Malls" }}
-      datos={datos}
-      notas={null}
-      filas={filas}
-      tiendas={
-        verTiendas
-          ? tiendas.map((s) => ({
-              id: s.id,
-              nombre: s.nombre,
-              mall: m.nombre,
-              cliente: nombreCliente(s.clienteId),
-              comuna: s.comuna,
-              activo: s.activo,
-            }))
-          : undefined
-      }
-      verVisitas={verVisitas}
-      hoy={hoyISO()}
-    />
-  );
+  return <MallFicha mall={m} ficha={ficha} historial={historial} hoy={hoy} />;
 }

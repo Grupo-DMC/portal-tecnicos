@@ -154,4 +154,9 @@ export interface EdicionActaEntrada {
   videosIds: number[];
   /** De los nuevos, los que son del comentario interno. */
   videosInternosIds: number[];
+  /**
+   * La tienda volvió a firmar con el técnico presente. Sin definir = se
+   * conserva la firma original (lo normal al corregir).
+   */
+  firmaNueva?: FirmaActa | null;
 }

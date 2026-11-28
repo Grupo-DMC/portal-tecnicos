@@ -43,7 +43,7 @@ import {
   entradaTiendasMall,
   entradaUsuario,
 } from "@/lib/validacion/maestros";
-import { esAdmin, mismosRoles, ordenarRoles, problemaDeRoles, tieneRolTecnico } from "@/lib/roles";
+import { esAdmin, mismosRoles, ordenarRoles, problemaDeRoles, rolDelPanel, tieneRolTecnico } from "@/lib/roles";
 
 // Altas y ediciones de los maestros del panel. Todo escribe en SQL Server.
 
@@ -128,7 +128,7 @@ export async function guardarClienteAction(idPedido: number | null, datosPedidos
   } catch (err) {
     return { ok: false, error: mensajeDeError(err, "guardarCliente") };
   }
-  await anotar(sesion, "maestro.clientes", id === null, "el cliente", datos.nombreFantasia || datos.razonSocial, "/admin/clientes");
+  await anotar(sesion, "maestro.clientes", id === null, "el cliente", datos.nombreFantasia || datos.razonSocial, `/admin/clientes/${guardadoId}`);
   revalidar();
   return { ok: true, id: guardadoId };
 }
@@ -148,7 +148,7 @@ export async function guardarMarcaAction(idPedido: number | null, datosPedidos: 
   } catch (err) {
     return { ok: false, error: mensajeDeError(err, "guardarMarca") };
   }
-  await anotar(sesion, "maestro.clientes", id === null, "la marca", datos.nombre, "/admin/clientes");
+  await anotar(sesion, "maestro.clientes", id === null, "la marca", datos.nombre, `/admin/clientes/${datos.clienteId}`);
   revalidar();
   return { ok: true, id: guardadoId };
 }
@@ -317,6 +317,12 @@ export async function guardarUsuarioAction(
     if (fallo) return { ok: false, error: fallo };
   }
 
+  // La propia cuenta: nadie se cambia el rol del panel ni se desactiva, ni
+  // siquiera un administrador (se quedaría afuera, o sin quién lo reactive).
+  if (id !== null && id === sesion.usuario.id && !datos.activo) {
+    return { ok: false, error: "No puedes desactivar tu propia cuenta." };
+  }
+
   let previa: Cuenta | null = null;
   try {
     const guardado = await guardarUsuario(id, datos, {
@@ -324,6 +330,13 @@ export async function guardarUsuarioAction(
       actorEmail: sesion.usuario.email,
       autorizar: (actual, nueva) => {
         previa = actual;
+        if (actual && actual.id === sesion.usuario.id) {
+          const rolActual = rolDelPanel(actual.roles);
+          const rolNuevo = rolDelPanel(nueva.roles);
+          if (rolActual !== rolNuevo || (rolNuevo === "COORDINADOR" && actual.rolId !== nueva.rolId)) {
+            return "No puedes cambiar tu propio rol.";
+          }
+        }
         return motivoParaNoGuardarCuenta(sesion, id, actual, nueva);
       },
     });

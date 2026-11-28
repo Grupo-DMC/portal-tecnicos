@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { getSesion } from "@/lib/auth";
 import { log } from "@/lib/log";
-import { bandejaDe, guardarConfiguracion, leerConfiguracion, marcarLeidas } from "@/lib/data/actividad";
+import { bandejaDe, guardarConfiguracion, leerConfiguracion, marcarLeidas, marcarUnaLeida } from "@/lib/data/actividad";
 import { guardarCanales } from "@/lib/data/preferencias-canal";
 import { avisosCorreoActivos } from "@/lib/correo/avisos-config";
 import { validar, idPositivo } from "@/lib/validacion/comun";
@@ -51,8 +51,24 @@ export async function marcarNotificacionesLeidasAction(hastaPedido: number): Pro
   }
 }
 
+/** Marca leído un aviso suelto: el que se tocó en la campanita. */
+export async function marcarNotificacionLeidaAction(id: number): Promise<ResultadoNotificaciones> {
+  const sesion = await sesionDelPanel();
+  if (!sesion) return { ok: false, error: "Tu sesión terminó." };
+  const entrada = validar(idPositivo, id, "marcarNotificacionLeida");
+  if (!entrada.ok) return { ok: false, error: entrada.error };
+  try {
+    await marcarUnaLeida(sesion.usuario.id, entrada.datos);
+    return { ok: true };
+  } catch (err) {
+    log.error("marcarNotificacionLeida", { err });
+    return { ok: false, error: "No se pudo guardar. Inténtalo otra vez." };
+  }
+}
+
 const entradaConfiguracion = z.object({
   verPropios: z.boolean(),
+  sonido: z.boolean().optional(),
   niveles: z.record(z.string().max(40), z.enum(NIVELES as [string, ...string[]])),
 });
 
@@ -64,7 +80,7 @@ export async function guardarConfiguracionAvisosAction(pedido: ConfiguracionAvis
   if (!entrada.ok) return { ok: false, error: entrada.error };
   const niveles = preferenciasParaGuardar(sesion.permisos, entrada.datos.niveles as ConfiguracionAvisos["niveles"]);
   try {
-    await guardarConfiguracion(sesion.usuario.id, { verPropios: entrada.datos.verPropios, niveles });
+    await guardarConfiguracion(sesion.usuario.id, { verPropios: entrada.datos.verPropios, sonido: entrada.datos.sonido, niveles });
     return { ok: true, bandeja: await bandejaDe(sesion.usuario.id, sesion.permisos) };
   } catch (err) {
     log.error("guardarConfiguracionAvisos", { err });

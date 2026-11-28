@@ -31,7 +31,7 @@ export default defineConfig({
   projects: [
     {
       name: "escritorio",
-      testMatch: /(autenticacion|permisos|panel|visitas|pantallas|layout|fechas)\.spec\.ts/,
+      testMatch: /(autenticacion|permisos|panel|visitas|pantallas|layout|fechas|usuarios|clientes|malls|sucursales|checklist|cuenta|tecnico)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
     },
     {

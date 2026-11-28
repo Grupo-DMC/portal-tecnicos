@@ -8,9 +8,9 @@ import {
   preferenciasParaGuardar,
   tiposPara,
 } from "@/lib/notificaciones";
-import { MODULOS } from "@/lib/permisos";
+import { TODOS_LOS_PERMISOS } from "@/lib/permisos";
 
-const TODOS = MODULOS.flatMap((m) => m.acciones.map((a) => `${m.clave}.${a.clave}`));
+const TODOS = TODOS_LOS_PERMISOS;
 
 describe("catálogo de notificaciones", () => {
   it("las claves no se repiten y cada tipo pide un permiso que existe", () => {
@@ -33,8 +33,9 @@ describe("catálogo de notificaciones", () => {
 
 describe("tiposPara", () => {
   it("sin el permiso del módulo no llega nada de ese módulo", () => {
+    // Los contactos viven en la ficha del cliente: llegan con clientes.ver.
     const { mostrar, avisar } = tiposPara(["clientes.ver"], {});
-    expect(mostrar).toEqual(["maestro.clientes"]);
+    expect(mostrar).toEqual(["maestro.clientes", "maestro.contactos"]);
     expect(avisar).toEqual([]);
   });
 

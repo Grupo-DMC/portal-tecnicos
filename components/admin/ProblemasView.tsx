@@ -16,7 +16,7 @@ import Icono from "@/components/ui/Icono";
 import PanelLateral from "@/components/ui/PanelLateral";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { marcarGestionProblemaAction } from "@/app/actions/admin";
-import { useFiltroRecordado } from "@/lib/ui/filtro-recordado";
+import { useFiltroRecordado, useRecordado } from "@/lib/ui/filtro-recordado";
 import { ESTADO_VISITA_LABEL, etiquetaEstadoProblema } from "@/lib/ui/estado";
 import { PILL_VISITA } from "@/lib/ui/lista-visitas";
 import { fechaCL, fechaHoraLegible } from "@/lib/ui/fecha";
@@ -43,7 +43,16 @@ const AVANCE: Record<string, string> = { SIN: "Sin empezar", PARCIAL: "A medias"
 const marcasIniciales = (grupos: GrupoProblemas[]): Record<number, GestionMarca[]> =>
   Object.fromEntries(grupos.flatMap((g) => g.items.map((p) => [p.id, p.gestion])));
 
-export default function ProblemasView({ datos, tipoInicial = "" }: { datos: DatosProblemas; tipoInicial?: string }) {
+export default function ProblemasView({
+  datos,
+  tipoInicial = "",
+  clienteInicial = "",
+}: {
+  datos: DatosProblemas;
+  tipoInicial?: string;
+  /** «Problemas» de la ficha del cliente llega con su id. */
+  clienteInicial?: string;
+}) {
   const router = useRouter();
   const ref = useReferencias();
   const { clientes, problemas: catalogo, estadosProblema } = ref;
@@ -53,11 +62,13 @@ export default function ProblemasView({ datos, tipoInicial = "" }: { datos: Dato
   // Para elegir, solo los estados activos del Checklist; para nombrar, todos.
   const estados = estadosProblema.filter((e) => e.activo);
   const puedeEditar = puede(ref, "problemas.editar");
+  const puedeGestionar = puede(ref, "problemas.gestionar");
 
   const { toast, aviso } = useToast();
   const [busqueda, setBusqueda] = useFiltroRecordado("busqueda");
-  const inicial = { ...SIN_FILTROS_PROBLEMAS, tipo: tipoInicial };
-  const [f, setF] = useState<FiltrosProblemas>(inicial);
+  const inicial = { ...SIN_FILTROS_PROBLEMAS, tipo: tipoInicial, clienteId: clienteInicial };
+  // Los filtros, como la búsqueda, se recuerdan al ir a una visita y volver con ←.
+  const [f, setF] = useRecordado<FiltrosProblemas>(`filtros:${JSON.stringify(inicial)}`, inicial);
   const [borrador, setBorrador] = useState<FiltrosProblemas>(inicial);
   const [verFiltros, setVerFiltros] = useState(false);
   const [elegida, setElegida] = useState<number | null>(null);
@@ -366,7 +377,7 @@ export default function ProblemasView({ datos, tipoInicial = "" }: { datos: Dato
           ) : null}
         </section>
 
-        {pasos.length === 0 && puedeEditar ? (
+        {pasos.length === 0 && puedeGestionar ? (
           <p className="nota">
             Todavía no hay pasos de gestión. Agrégalos en Checklist, en la lista «Gestión de problemas», y aparecen en cada problema.
           </p>
@@ -603,7 +614,7 @@ export default function ProblemasView({ datos, tipoInicial = "" }: { datos: Dato
                                               <input
                                                 type="checkbox"
                                                 checked={Boolean(marca)}
-                                                disabled={!puedeEditar || !sinCerrar || ocupados.includes(`${p.id}:${paso.codigo}`)}
+                                                disabled={!puedeGestionar || !sinCerrar || ocupados.includes(`${p.id}:${paso.codigo}`)}
                                                 onChange={() => alternarPaso(p, paso.codigo)}
                                               />
                                               {paso.nombre}

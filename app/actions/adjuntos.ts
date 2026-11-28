@@ -57,7 +57,7 @@ async function puedeAdjuntar(folio: string) {
 
 function revalidar(folio: string) {
   revalidatePath("/tecnico");
-  revalidatePath(`/tecnico/visitas/${folio}`);
+  revalidatePath(`/tecnico/visita/${folio}`);
   revalidatePath("/admin", "layout");
 }
 

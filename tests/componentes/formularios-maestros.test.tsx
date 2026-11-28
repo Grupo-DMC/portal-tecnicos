@@ -11,11 +11,14 @@ const acciones = vi.hoisted(() => ({
   guardarTiendasMallAction: vi.fn(),
 }));
 vi.mock("@/app/actions/maestros", () => acciones);
+const accionesSuc = vi.hoisted(() => ({ crearLoteSucursalesAction: vi.fn() }));
+vi.mock("@/app/actions/sucursales", () => accionesSuc);
 
 import ClientesTable from "@/components/admin/maestros/ClientesTable";
-import MallsTable from "@/components/admin/maestros/MallsTable";
-import SucursalesTable from "@/components/admin/maestros/SucursalesTable";
-import SucursalesLoteDialogo from "@/components/admin/maestros/SucursalesLoteDialogo";
+import MallHoja from "@/components/admin/malls/MallHoja";
+import MallDialogos from "@/components/admin/malls/MallDialogos";
+import SucursalHoja from "@/components/admin/sucursales/SucursalHoja";
+import AltaMasivaHoja from "@/components/admin/sucursales/AltaMasivaHoja";
 import { pintar, router } from "../helpers/componentes";
 
 const cliente = (extra: Record<string, unknown> = {}) => ({
@@ -75,6 +78,8 @@ beforeEach(() => {
   acciones.guardarMallAction.mockResolvedValue({ ok: true, id: 1 });
   acciones.guardarSucursalAction.mockResolvedValue({ ok: true, id: 1 });
   acciones.crearSucursalesLoteAction.mockResolvedValue({ ok: true, creadas: 1 });
+  accionesSuc.crearLoteSucursalesAction.mockReset();
+  accionesSuc.crearLoteSucursalesAction.mockResolvedValue({ ok: true, creadas: 1 });
 });
 
 const dialogo = () => screen.getByRole("dialog");
@@ -224,74 +229,78 @@ describe("formulario de cliente", () => {
   });
 });
 
-describe("formulario de mall", () => {
-  const abrir = async (malls = [mall()]) => {
+describe("formulario de mall (#mMall)", () => {
+  const abrir = (m: ReturnType<typeof mall> | null = null, extra: Record<string, unknown> = {}) => {
     const u = userEvent.setup();
-    pintar(<MallsTable malls={malls as never} sucursales={[]} clientes={[]} />, { permisos: PERMISOS("malls") });
-    await u.click(screen.getByRole("button", { name: /Nuevo mall/ }));
-    return u;
+    const onGuardado = vi.fn();
+    pintar(<MallHoja mall={m as never} onCerrar={() => {}} onGuardado={onGuardado} />, { permisos: PERMISOS("malls"), malls: [mall()] as never, ...extra });
+    return { u, onGuardado };
   };
 
-  it("crea un mall con nombre, dirección, comuna y región", async () => {
-    const u = await abrir();
+  it("crea un mall y la comuna conocida llena la región", async () => {
+    const { u, onGuardado } = abrir();
     await escribir(u, "Nombre del mall", "Mall Nuevo");
     await escribir(u, "Dirección", "Av. Siempre Viva 742");
-    await escribir(u, "Comuna", "Maipú");
-    await u.click(within(dialogo()).getByRole("button", { name: /Crear mall/ }));
+    await escribir(u, "Comuna", "Temuco");
+    expect((within(dialogo()).getByLabelText("Región") as HTMLSelectElement).value).toBe("La Araucanía");
+    await u.click(within(dialogo()).getByRole("button", { name: "Crear mall" }));
     await waitFor(() => expect(acciones.guardarMallAction).toHaveBeenCalledTimes(1));
     expect(acciones.guardarMallAction).toHaveBeenCalledWith(null, {
       nombre: "Mall Nuevo",
       direccion: "Av. Siempre Viva 742",
-      comuna: "Maipú",
-      region: "Arica y Parinacota",
+      comuna: "Temuco",
+      region: "La Araucanía",
       activo: true,
       motivoInactivo: null,
     });
+    expect(onGuardado).toHaveBeenCalledWith("Mall Nuevo creado. Ahora agrégale sus tiendas.", 1);
   });
 
-  it("nombre, dirección y comuna son obligatorios", async () => {
-    const u = await abrir();
-    await escribir(u, "Nombre del mall", "Mall Nuevo");
-    await u.click(within(dialogo()).getByRole("button", { name: /Crear mall/ }));
-    expect(aviso()).toBe("Nombre, dirección y comuna son obligatorios");
+  it("nombre, dirección y comuna son obligatorios y el nombre es único", async () => {
+    const { u } = abrir();
+    await u.click(within(dialogo()).getByRole("button", { name: "Crear mall" }));
+    expect(screen.getByText("Escribe el nombre del mall.")).toBeInTheDocument();
+    expect(screen.getByText("Escribe la dirección: sus tiendas la usan.")).toBeInTheDocument();
+    expect(screen.getByText("Escribe la comuna.")).toBeInTheDocument();
+    await escribir(u, "Nombre del mall", "mall plaza NORTE");
+    await u.click(within(dialogo()).getByRole("button", { name: "Crear mall" }));
+    expect(screen.getByText("Ya existe un mall con ese nombre.")).toBeInTheDocument();
     expect(acciones.guardarMallAction).not.toHaveBeenCalled();
   });
 
-  it("si la dirección ya existe en otro mall, pide confirmar antes de guardar", async () => {
-    const u = await abrir();
-    await escribir(u, "Nombre del mall", "Mall Duplicado");
-    await escribir(u, "Dirección", "AV. AMERICO VESPUCIO, 1737");
-    await escribir(u, "Comuna", "huechuraba");
-    await u.click(within(dialogo()).getByRole("button", { name: /Crear mall/ }));
-    expect(acciones.guardarMallAction).not.toHaveBeenCalled();
-    expect(await screen.findByText(/El mall «Mall Plaza Norte» ya está en/)).toBeInTheDocument();
-
-    await u.click(screen.getByRole("button", { name: "Guardar de todas formas" }));
-    await waitFor(() => expect(acciones.guardarMallAction).toHaveBeenCalledTimes(1));
-  });
-
-  it("editar un mall no dispara el aviso de dirección repetida (es el mismo)", async () => {
-    const u = userEvent.setup();
-    pintar(<MallsTable malls={[mall()] as never} sucursales={[]} clientes={[]} />, { permisos: PERMISOS("malls") });
-    await u.click(screen.getByRole("button", { name: /Editar mall/i }));
+  it("desactivar un mall con tiendas activas pide una segunda confirmación", async () => {
+    const { u } = abrir(mall(), { sucursales: [sucursal({ mallId: 5 })] });
+    expect(screen.getByText(/también cambia en sus 1 tienda/)).toBeInTheDocument();
+    await u.click(within(dialogo()).getByLabelText("Inactivo"));
+    await escribir(u, "Motivo", "Cerró el centro comercial");
     await u.click(within(dialogo()).getByRole("button", { name: "Guardar cambios" }));
-    await waitFor(() => expect(acciones.guardarMallAction).toHaveBeenCalledWith(5, expect.objectContaining({ nombre: "Mall Plaza Norte" })));
+    expect(acciones.guardarMallAction).not.toHaveBeenCalled();
+    expect(screen.getByText(/Las tiendas siguen activas/)).toBeInTheDocument();
+    await u.click(within(dialogo()).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(acciones.guardarMallAction).toHaveBeenCalledWith(5, expect.objectContaining({ activo: false })));
   });
 });
 
 describe("crear un local desde las tiendas del mall", () => {
-  it("despliega el formulario completo de sucursal, con el mall ya puesto, y lo crea en ese mall", async () => {
+  it("abre Nueva sucursal con el mall puesto y la ubicación bloqueada, la crea y vuelve con lo pendiente", async () => {
     acciones.guardarSucursalAction.mockResolvedValue({ ok: true, id: 99 });
     const u = userEvent.setup();
-    pintar(<MallsTable malls={[mall()] as never} sucursales={[]} clientes={[cliente()] as never} />, {
-      permisos: PERMISOS("malls"),
+    const aviso = vi.fn();
+    pintar(<MallDialogos dialogo={{ tipo: "tiendas", mall: mall() as never }} onCerrar={() => {}} aviso={aviso} />, {
+      permisos: [...PERMISOS("malls"), "sucursales.crear"],
+      clientes: [cliente()] as never,
       marcas: MARCAS as never,
+      malls: [mall()] as never,
+      sucursales: [sucursal({ id: 11, nombre: "Calle Uno", mallId: null })] as never,
     });
-    await u.click(screen.getByRole("button", { name: /Tiendas de Mall Plaza Norte/ }));
+    // Una tienda pendiente por agregar, que tiene que sobrevivir al ir y volver.
+    await u.selectOptions(within(dialogo()).getByLabelText("Agregar tienda"), "11");
+    expect(within(dialogo()).getByText("Se agrega al guardar")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: /Crear uno nuevo en este mall/ }));
-    const nueva = screen.getAllByRole("dialog").at(-1) as HTMLElement;
+    const nueva = dialogo();
     expect(within(nueva).getByLabelText("Dirección")).toHaveValue("Av. Américo Vespucio 1737");
-    expect(within(nueva).getByLabelText("Teléfono")).toBeInTheDocument();
+    expect(within(nueva).getByLabelText("Dirección")).toHaveAttribute("readonly");
+    expect(within(nueva).getByLabelText("Región")).toBeDisabled();
     await u.click(within(nueva).getByRole("button", { name: "Crear sucursal" }));
     await waitFor(() =>
       expect(acciones.guardarSucursalAction).toHaveBeenCalledWith(
@@ -299,213 +308,168 @@ describe("crear un local desde las tiendas del mall", () => {
         expect.objectContaining({ clienteId: 1, mallId: 5, nombre: "Uno · Marca Uno · Mall Plaza Norte" })
       )
     );
+    expect(await screen.findByText("1 por agregar")).toBeInTheDocument();
+    expect(within(dialogo()).getByText("Se agrega al guardar")).toBeInTheDocument();
   });
 });
 
-describe("formulario de sucursal", () => {
-  const props = {
-    clientes: [cliente(), cliente({ id: 2, nombreFantasia: "Dos", rut: "76.000.000-0" })],
-    malls: [mall()],
-  };
-  const abrir = async (sucursales = [sucursal()], permisos = PERMISOS("sucursales")) => {
-    const u = userEvent.setup();
-    pintar(<SucursalesTable sucursales={sucursales as never} clientes={props.clientes as never} malls={props.malls as never} />, {
-      permisos,
-      marcas: MARCAS as never,
-    });
-    await u.click(screen.getByRole("button", { name: /Nueva sucursal/ }));
-    return u;
-  };
-
-  it("nombre y cliente son obligatorios; sin mall exige la dirección de calle", async () => {
-    const u = await abrir();
-    await u.click(within(dialogo()).getByRole("button", { name: /Crear sucursal/ }));
-    expect(aviso()).toBe("Nombre y cliente son obligatorios");
-    expect(acciones.guardarSucursalAction).not.toHaveBeenCalled();
-  });
-
-  it("una sucursal sin mall y sin dirección no se guarda", async () => {
-    const u = await abrir();
-    await escribir(u, "Nombre de la sucursal", "Tienda Nueva");
-    await u.click(within(dialogo()).getByLabelText("Cliente"));
-    await u.click(await screen.findByRole("option", { name: "Uno" }));
-    await u.click(within(dialogo()).getByRole("button", { name: /Crear sucursal/ }));
-    expect(aviso()).toMatch(/Sin mall, la sucursal necesita su dirección de calle|Elige la marca/);
-    expect(acciones.guardarSucursalAction).not.toHaveBeenCalled();
-  });
-
-  it("elegir un mall le pone nombre, dirección, comuna y región a la sucursal nueva", async () => {
-    const u = await abrir();
-    await u.click(within(dialogo()).getByLabelText("Mall (opcional)"));
-    await u.click(await screen.findByRole("option", { name: "Mall Plaza Norte" }));
-    // Con mall y marca el nombre se arma solo: el campo ya no se pide.
-    expect(within(dialogo()).queryByLabelText("Nombre de la sucursal")).toBeNull();
-    expect(within(dialogo()).getByLabelText("Dirección")).toHaveValue("Av. Américo Vespucio 1737");
-    expect(within(dialogo()).getByLabelText("Comuna")).toHaveValue("Huechuraba");
-  });
-
-  it("al crear, si el cliente ya tiene un local en esa dirección, avisa antes de guardar", async () => {
-    const u = await abrir([sucursal({ nombre: "Tienda Centro", direccion: "Av. Principal 100", comuna: "Santiago" })]);
-    await u.click(within(dialogo()).getByLabelText("Cliente"));
-    await u.click(await screen.findByRole("option", { name: "Uno" }));
-    await escribir(u, "Nombre de la sucursal", "Otra Tienda");
-    await escribir(u, "Dirección", "AV principal 100");
-    await escribir(u, "Comuna", "Santiago");
-    await u.click(within(dialogo()).getByRole("button", { name: /Crear sucursal/ }));
-    expect(await screen.findByText(/El cliente ya tiene la sucursal «Tienda Centro»/)).toBeInTheDocument();
-    expect(acciones.guardarSucursalAction).not.toHaveBeenCalled();
-  });
-});
-
-describe("carga masiva de sucursales", () => {
+describe("Nueva y Editar sucursal (#mSuc)", () => {
   const clientes = [cliente(), cliente({ id: 2, nombreFantasia: "Dos", rut: "76.000.000-0" })];
-  const existentes = [sucursal({ nombre: "Tienda Centro", codigo: "T-01", direccion: "Calle Vieja 1", comuna: "Santiago" })];
-  const alCerrar = vi.fn();
-  const alHacer = vi.fn();
-
-  const abrir = () => {
+  const alGuardar = vi.fn();
+  const abrir = (s: Record<string, unknown> | null = null, sucursales = [sucursal()]) => {
     const u = userEvent.setup();
-    pintar(
-      <SucursalesLoteDialogo
-        sucursales={existentes as never}
-        clientes={clientes as never}
-        malls={[mall()] as never}
-        clienteInicial="1"
-        onCerrar={alCerrar}
-        onHecho={alHacer}
-      />,
-      { marcas: MARCAS as never }
-    );
+    pintar(<SucursalHoja sucursal={s as never} clienteInicial={1} onCerrar={() => {}} onGuardado={alGuardar} />, {
+      permisos: PERMISOS("sucursales"),
+      clientes: clientes as never,
+      marcas: MARCAS as never,
+      malls: [mall()] as never,
+      sucursales: sucursales as never,
+    });
     return u;
   };
+  const crear = (u: ReturnType<typeof userEvent.setup>) => u.click(within(dialogo()).getByRole("button", { name: "Crear sucursal" }));
+  const msg = (id: string) => document.getElementById(id)?.textContent ?? "";
+  beforeEach(() => alGuardar.mockReset());
 
-  /** Rellena la primera tarjeta con lo mínimo para que sea válida. */
-  async function llenar(u: ReturnType<typeof userEvent.setup>, n: number, datos: { nombre: string; direccion: string; comuna: string; codigo?: string }) {
-    const d = within(dialogo());
-    const campos = d.getAllByLabelText("Nombre de la sucursal");
-    await escribirEn(u, campos[n], datos.nombre);
-    const dir = d.getAllByLabelText("Dirección");
-    await escribirEn(u, dir[n], datos.direccion);
-    const com = d.getAllByLabelText("Comuna");
-    await escribirEn(u, com[n], datos.comuna);
-    if (datos.codigo) {
-      const cod = d.getAllByLabelText("Código interno (opcional)");
-      await escribirEn(u, cod[n], datos.codigo);
-    }
-  }
-
-  beforeEach(() => {
-    alCerrar.mockReset();
-    alHacer.mockReset();
-  });
-
-  it("parte con el cliente elegido y su primera marca, y avisa cuántas sucursales ya tiene", () => {
+  it("dice cuántas sucursales tiene el cliente y parte en la Metropolitana", () => {
     abrir();
     expect(screen.getByText("Ya tiene 1 sucursal.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Crear sucursal" })).toBeInTheDocument();
+    expect(within(dialogo()).getByLabelText("Región")).toHaveValue("Metropolitana");
+    expect(within(dialogo()).getByRole("heading", { name: "Nueva sucursal" })).toBeInTheDocument();
   });
 
-  it("«Agregar otra sucursal» suma tarjetas y el botón cuenta cuántas se crearán", async () => {
+  it("sin mall pide nombre, dirección y comuna, con los textos de la demo", async () => {
     const u = abrir();
-    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
-    expect(screen.getByRole("button", { name: "Crear 2 sucursales" })).toBeInTheDocument();
-    expect(within(dialogo()).getAllByLabelText("Nombre de la sucursal")).toHaveLength(2);
+    await crear(u);
+    expect(msg("scNameMsg")).toBe("Escribe el nombre o elige un mall.");
+    expect(msg("scDirMsg")).toBe("Sin mall, escribe la dirección de la calle.");
+    expect(msg("scComMsg")).toBe("Escribe la comuna.");
+    expect(acciones.guardarSucursalAction).not.toHaveBeenCalled();
   });
 
-  it("crea todas juntas en una sola llamada y cierra", async () => {
-    acciones.crearSucursalesLoteAction.mockResolvedValue({ ok: true, creadas: 2 });
+  it("el nombre es único dentro del cliente y el teléfono lleva 9 dígitos", async () => {
     const u = abrir();
-    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
-    await llenar(u, 0, { nombre: "Tienda A", direccion: "Calle A 1", comuna: "Santiago", codigo: "A-1" });
-    await llenar(u, 1, { nombre: "Tienda B", direccion: "Calle B 2", comuna: "Maipú" });
-    await u.click(within(dialogo()).getByRole("button", { name: "Crear 2 sucursales" }));
-    await waitFor(() => expect(acciones.crearSucursalesLoteAction).toHaveBeenCalledTimes(1));
-    expect(acciones.crearSucursalesLoteAction).toHaveBeenCalledWith([
-      { clienteId: 1, marcaId: 2, mallId: null, nombre: "Tienda A", codigo: "A-1", direccion: "Calle A 1", comuna: "Santiago", region: "Arica y Parinacota" },
-      { clienteId: 1, marcaId: 2, mallId: null, nombre: "Tienda B", codigo: null, direccion: "Calle B 2", comuna: "Maipú", region: "Arica y Parinacota" },
-    ]);
-    await waitFor(() => expect(alHacer).toHaveBeenCalledWith("2 sucursales creadas", true));
-    expect(alCerrar).toHaveBeenCalled();
+    await escribir(u, "Nombre de la sucursal", "tienda centro");
+    await escribir(u, "Dirección", "Calle 1");
+    await escribir(u, "Comuna", "Santiago");
+    await escribir(u, /Teléfono/, "2234 5678");
+    await crear(u);
+    expect(msg("scNameMsg")).toBe("Este cliente ya tiene una sucursal con ese nombre.");
+    expect(msg("scTelMsg")).toMatch(/^Escribe los 9 dígitos/);
+    expect(acciones.guardarSucursalAction).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["sin nombre", { nombre: "", direccion: "Calle 1", comuna: "X" }, "Sucursal 1: falta el nombre."],
-    ["sin dirección", { nombre: "T", direccion: "", comuna: "X" }, "Sucursal 1: faltan la dirección o la comuna."],
-    ["con el nombre de una que ya existe", { nombre: "tienda CENTRO", direccion: "Calle 1", comuna: "X" }, "Sucursal 1: el cliente ya tiene (o repites) «tienda CENTRO»."],
-    ["con un código que ya existe", { nombre: "Nueva", direccion: "Calle 1", comuna: "X", codigo: "t-01" }, "Sucursal 1: el código t-01 ya existe (o está repetido)."],
-  ])("no guarda una sucursal %s", async (_n, datos, mensaje) => {
+  it("un fijo «2 2345 6789» es válido y se guarda con +56", async () => {
     const u = abrir();
-    await llenar(u, 0, datos);
-    await u.click(within(dialogo()).getByRole("button", { name: "Crear sucursal" }));
-    expect(alHacer).toHaveBeenCalledWith(mensaje, false);
-    expect(acciones.crearSucursalesLoteAction).not.toHaveBeenCalled();
+    await escribir(u, "Nombre de la sucursal", "Tienda Nueva");
+    await escribir(u, "Dirección", "Calle 1");
+    await escribir(u, "Comuna", "Santiago");
+    await escribir(u, /Teléfono/, "2 2345 6789");
+    await crear(u);
+    await waitFor(() =>
+      expect(acciones.guardarSucursalAction).toHaveBeenCalledWith(null, expect.objectContaining({ nombre: "Tienda Nueva", telefono: "+56 2 2345 6789" }))
+    );
+    expect(alGuardar).toHaveBeenCalledWith("Sucursal Tienda Nueva creada para Uno.", expect.anything());
   });
 
-  it("detecta nombres repetidos dentro de la misma carga", async () => {
+  it("con mall, la ubicación y el nombre quedan bloqueados y propuestos", async () => {
     const u = abrir();
-    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
-    await llenar(u, 0, { nombre: "Igual", direccion: "Calle 1", comuna: "X" });
-    await llenar(u, 1, { nombre: "igual", direccion: "Calle 2", comuna: "X" });
-    await u.click(within(dialogo()).getByRole("button", { name: "Crear 2 sucursales" }));
-    expect(alHacer).toHaveBeenCalledWith("Sucursal 2: el cliente ya tiene (o repites) «igual».", false);
-  });
-
-  it("si una dirección ya existe pide confirmación; al confirmar guarda", async () => {
-    const u = abrir();
-    await llenar(u, 0, { nombre: "Tienda Nueva", direccion: "calle vieja, 1", comuna: "santiago" });
-    await u.click(within(dialogo()).getByRole("button", { name: "Crear sucursal" }));
-    expect(acciones.crearSucursalesLoteAction).not.toHaveBeenCalled();
-    expect(await screen.findByText(/«Tienda Centro» ya está en «Calle Vieja 1»/)).toBeInTheDocument();
-    await u.click(screen.getByRole("button", { name: "Crear de todas formas" }));
-    await waitFor(() => expect(acciones.crearSucursalesLoteAction).toHaveBeenCalledTimes(1));
-  });
-
-  it("si el servidor falla, avisa con su mensaje y no cierra", async () => {
-    acciones.crearSucursalesLoteAction.mockResolvedValue({ ok: false, error: "Ya existe una sucursal con ese código." });
-    const u = abrir();
-    await llenar(u, 0, { nombre: "Tienda Nueva", direccion: "Calle 9", comuna: "Maipú" });
-    await u.click(within(dialogo()).getByRole("button", { name: "Crear sucursal" }));
-    await waitFor(() => expect(alHacer).toHaveBeenCalledWith("Ya existe una sucursal con ese código.", false));
-    expect(alCerrar).not.toHaveBeenCalled();
-  });
-
-  it("elegir un mall rellena nombre, dirección y comuna de esa tarjeta", async () => {
-    const u = abrir();
-    await u.click(within(dialogo()).getByLabelText("Mall (opcional)"));
-    await u.click(await screen.findByRole("option", { name: "Mall Plaza Norte" }));
-    expect(within(dialogo()).queryByLabelText("Nombre de la sucursal")).toBeNull();
-    expect(within(dialogo()).getByLabelText("Dirección")).toHaveValue("Av. Américo Vespucio 1737");
+    await u.selectOptions(within(dialogo()).getByLabelText(/^Mall/), "5");
+    expect(within(dialogo()).getByLabelText("Nombre de la sucursal")).toHaveValue("Marca Uno, Mall Plaza Norte");
+    expect(within(dialogo()).getByLabelText("Nombre de la sucursal")).toHaveAttribute("readonly");
+    expect(within(dialogo()).getByLabelText("Dirección")).toHaveAttribute("readonly");
     expect(within(dialogo()).getByLabelText("Comuna")).toHaveValue("Huechuraba");
+    expect(within(dialogo()).getByLabelText("Región")).toBeDisabled();
   });
 
-  it("cada tarjeta tiene su cliente y marca: una carga puede mezclar varios clientes", async () => {
-    acciones.crearSucursalesLoteAction.mockResolvedValue({ ok: true, creadas: 2 });
+  it("al editar se puede mover de cliente", async () => {
+    const u = abrir(sucursal());
+    expect(within(dialogo()).getByRole("heading", { name: "Editar sucursal" })).toBeInTheDocument();
+    await u.selectOptions(within(dialogo()).getByLabelText("Cliente"), "2");
+    await u.click(within(dialogo()).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(acciones.guardarSucursalAction).toHaveBeenCalledWith(10, expect.objectContaining({ clienteId: 2, marcaId: 3 })));
+    expect(alGuardar).toHaveBeenCalledWith("Tienda Centro actualizada.", expect.anything());
+  });
+});
+
+describe("alta masiva (#mSucMass)", () => {
+  const clientes = [cliente(), cliente({ id: 2, nombreFantasia: "Dos", rut: "76.000.000-0" })];
+  const alCrear = vi.fn();
+  const alAviso = vi.fn();
+  const abrir = () => {
+    const u = userEvent.setup();
+    pintar(<AltaMasivaHoja clienteInicial={2} onCerrar={() => {}} onCreadas={alCrear} onAviso={alAviso} />, {
+      clientes: clientes as never,
+      marcas: MARCAS as never,
+      malls: [mall()] as never,
+      sucursales: [sucursal()] as never,
+    });
+    return u;
+  };
+  const d = () => within(dialogo());
+  async function llenar(u: ReturnType<typeof userEvent.setup>, n: number, nombre: string, dir: string, com: string) {
+    await escribirEn(u, d().getAllByLabelText("Nombre de la sucursal")[n], nombre);
+    await escribirEn(u, d().getAllByLabelText("Dirección")[n], dir);
+    await escribirEn(u, d().getAllByLabelText("Comuna")[n], com);
+  }
+  beforeEach(() => {
+    alCrear.mockReset();
+    alAviso.mockReset();
+  });
+
+  it("la nueva copia el cliente, la marca y la región de la anterior, y pliega las demás", async () => {
     const u = abrir();
     await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
-    await llenar(u, 0, { nombre: "Tienda A", direccion: "Calle A 1", comuna: "Santiago" });
-    await llenar(u, 1, { nombre: "Tienda B", direccion: "Calle B 2", comuna: "Maipú" });
-    await u.click(within(dialogo()).getAllByLabelText("Cliente")[1]);
-    await u.click(await screen.findByRole("option", { name: "Dos" }));
-    await u.click(within(dialogo()).getByRole("button", { name: "Crear 2 sucursales" }));
-    await waitFor(() => expect(acciones.crearSucursalesLoteAction).toHaveBeenCalledTimes(1));
-    const filas = acciones.crearSucursalesLoteAction.mock.calls[0][0];
-    expect(filas.map((f: { clienteId: number; marcaId: number }) => [f.clienteId, f.marcaId])).toEqual([
-      [1, 2],
-      [2, 3],
+    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
+    expect(screen.getByRole("button", { name: "Crear 3 sucursales" })).toBeInTheDocument();
+    expect(d().getAllByLabelText("Cliente")[2]).toHaveValue("2");
+    expect(d().getAllByRole("button", { expanded: false })).toHaveLength(2);
+    expect(document.activeElement).toBe(d().getAllByLabelText("Nombre de la sucursal")[2]);
+    expect(screen.getByText("0 de 3 listas")).toBeInTheDocument();
+  });
+
+  it("marca un nombre repetido en la carga y, al enviar con errores, abre solo las que fallan", async () => {
+    const u = abrir();
+    await llenar(u, 0, "Igual", "Calle 1", "Maipú");
+    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
+    await llenar(u, 1, "igual", "Calle 2", "Maipú");
+    expect(screen.getAllByText("Está repetida en esta carga.").length).toBe(2);
+    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
+    await llenar(u, 2, "Otra", "Calle 3", "Maipú");
+    // Las dos primeras quedaron plegadas: se abren para corregirlas.
+    await u.click(d().getAllByRole("button", { expanded: false })[0]);
+    await escribirEn(u, d().getAllByLabelText("Nombre de la sucursal")[0], "Distinta");
+    await u.click(d().getAllByRole("button", { expanded: false })[0]);
+    await escribirEn(u, d().getAllByLabelText("Comuna")[1], "");
+    await u.click(d().getByRole("button", { name: "Crear 3 sucursales" }));
+    expect(alAviso).toHaveBeenCalledWith("Faltan datos en 1 sucursal. Revisa las marcadas.");
+    expect(accionesSuc.crearLoteSucursalesAction).not.toHaveBeenCalled();
+    expect(d().getAllByRole("button", { expanded: true })).toHaveLength(1);
+  });
+
+  it("crea todas juntas en una llamada", async () => {
+    accionesSuc.crearLoteSucursalesAction.mockResolvedValue({ ok: true, creadas: 2 });
+    const u = abrir();
+    await llenar(u, 0, "A", "Calle A", "Maipú");
+    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
+    await llenar(u, 1, "B", "Calle B", "Santiago");
+    expect(screen.getByText("2 de 2 listas")).toBeInTheDocument();
+    await u.click(d().getByRole("button", { name: "Crear 2 sucursales" }));
+    await waitFor(() => expect(accionesSuc.crearLoteSucursalesAction).toHaveBeenCalledTimes(1));
+    expect(accionesSuc.crearLoteSucursalesAction.mock.calls[0][0]).toEqual([
+      { clienteId: 2, marcaId: 3, mallId: null, nombre: "A", codigo: null, direccion: "Calle A", comuna: "Maipú", region: "Metropolitana" },
+      { clienteId: 2, marcaId: 3, mallId: null, nombre: "B", codigo: null, direccion: "Calle B", comuna: "Santiago", region: "Metropolitana" },
     ]);
+    expect(alCrear).toHaveBeenCalledWith("2 sucursales creadas.");
   });
 
-  it("«Quitar» saca una tarjeta", async () => {
+  it("si el servidor rechaza una, no se crea ninguna y se marca cuál", async () => {
+    accionesSuc.crearLoteSucursalesAction.mockResolvedValue({ ok: false, error: "Ese código ya lo usa otra sucursal.", fila: 0 });
     const u = abrir();
-    await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
-    await u.click(within(dialogo()).getAllByRole("button", { name: "Quitar" })[0]);
-    expect(within(dialogo()).getAllByLabelText("Nombre de la sucursal")).toHaveLength(1);
-  });
-
-  it("cada bloque se puede plegar", async () => {
-    const u = abrir();
-    const plegador = within(dialogo()).getAllByRole("button", { expanded: true })[0];
-    await u.click(plegador);
-    expect(within(dialogo()).getAllByRole("button", { expanded: false }).length).toBeGreaterThan(0);
+    await llenar(u, 0, "A", "Calle A", "Maipú");
+    await u.click(d().getByRole("button", { name: "Crear sucursal" }));
+    await waitFor(() => expect(alAviso).toHaveBeenCalledWith("No se creó ninguna. Sucursal 1: Ese código ya lo usa otra sucursal."));
+    expect(screen.getByText("Ese código ya lo usa otra sucursal.")).toBeInTheDocument();
+    expect(alCrear).not.toHaveBeenCalled();
   });
 });

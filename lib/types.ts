@@ -194,6 +194,11 @@ export interface CatalogoProblemaOpcion {
   id: number;
   problemaId: number;
   etiqueta: string;
+  /**
+   * El grupo al que pertenece dentro del tipo (migración 048). Null = el
+   * primero, titulado con `grupoLabel` del tipo; con texto = un grupo adicional.
+   */
+  grupo?: string | null;
   orden: number;
   /** false = el técnico solo la marca; true = la marca y le pone cantidad. */
   permiteCantidad: boolean;
@@ -505,10 +510,12 @@ export interface Visita {
   responsableCargo?: string | null;
   /** Por qué la visita quedó PENDIENTE o CANCELADA — lo escribe el técnico. */
   motivoPendiente: string | null;
+  /** Desde cuándo está en su estado actual (bitácora), 'AAAA-MM-DDTHH:MM:SS'. */
+  estadoDesde?: string | null;
   problemaOrigenId: number | null;
   creadaEnTerreno: boolean;
   /** El usuario que agendó o registró la visita; null en las que no lo guardaron. */
-  creadaPor?: { id: number; nombre: string | null } | null;
+  creadaPor?: { id: number; nombre: string | null; email?: string | null } | null;
   creadoEn: string;
   // Relaciones ya resueltas para la UI: la consulta trae los maestros con la
   // visita y agrupa las tablas hijas en memoria (ver lib/data/visitas).
@@ -576,6 +583,13 @@ export interface ChecklistPlantilla {
   pendientes: number;
   cargos?: number;
   gestionProblemas: number;
+  /**
+   * Lo que guardó la plantilla, para que «Reiniciar a mi plantilla» la cargue
+   * en el borrador del Checklist (y haya que guardar para que valga).
+   */
+  datos?: import("@/lib/contratos/checklist").BorradorChecklist & {
+    seccionesObligatorias?: import("@/lib/contratos/secciones-acta").SeccionesObligatorias;
+  };
 }
 
 /**

@@ -26,6 +26,7 @@ export type AccionAuditoria =
   | "usuario.rol"
   | "usuario.tecnico"
   | "sesion.modo"
+  | "sesion.cerrar"
   | "rol.alta"
   | "rol.editar"
   | "rol.eliminar"

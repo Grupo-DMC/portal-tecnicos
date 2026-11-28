@@ -144,5 +144,7 @@ export function entornoDeLaApp(base: string = BASE_E2E): Record<string, string> 
     HEALTHCHECK_TOKEN: TOKEN_SALUD,
     NEXT_DIST_DIR: ".next-e2e",
     NEXT_TELEMETRY_DISABLED: "1",
+    // Mi cuenta › «Dónde tienes la sesión abierta» (migración 050). En producción sigue apagado.
+    SESIONES_POR_EQUIPO: "1",
   };
 }

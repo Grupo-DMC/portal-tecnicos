@@ -8,6 +8,7 @@ import { BotonAgregar, BotonQuitar, ListaMarcable } from "@/components/admin/edi
 import type { ProblemaForm } from "@/lib/ui/borrador";
 import type { CatalogoProblema } from "@/lib/types";
 import { agruparPorSeccion, hayAlgunaSeccion } from "@/lib/ui/secciones";
+import { gruposDeOpciones } from "@/lib/ui/subtrabajos";
 
 /** La clave de la categoría en el selector: «sin categoría» también se puede elegir. */
 const SIN_CATEGORIA = "__sin";
@@ -59,12 +60,19 @@ export default function EditorProblemas({
         // Un tipo dado de baja no está en el catálogo: no tiene categoría que mostrar.
         const categoria = cat ? claveCategoria(cat.seccion) : "";
         const ofrecidos = conCategorias && cat ? tiposDe(categoria) : catalogoProblema;
-        const opciones = [
-          ...(cat?.opciones ?? []).map((o) => ({ etiqueta: o.etiqueta, conCantidad: o.permiteCantidad })),
-          ...p.items
-            .filter((it) => !(cat?.opciones ?? []).some((o) => o.etiqueta === it.etiqueta))
-            .map((it) => ({ etiqueta: it.etiqueta, conCantidad: true })),
-        ];
+        // Los subdetalles por grupo (migración 048), y al final los marcados que ya no están en el tipo.
+        const grupos = gruposDeOpciones(cat?.grupoLabel, cat?.opciones ?? []).map((g) => ({
+          titulo: g.titulo,
+          opciones: g.opciones.map((o) => ({ etiqueta: o.etiqueta, conCantidad: o.permiteCantidad })),
+        }));
+        const sueltos = p.items
+          .filter((it) => !(cat?.opciones ?? []).some((o) => o.etiqueta === it.etiqueta))
+          .map((it) => ({ etiqueta: it.etiqueta, conCantidad: true }));
+        if (sueltos.length) {
+          if (grupos.length) grupos[grupos.length - 1].opciones.push(...sueltos);
+          else grupos.push({ titulo: "Detalle", opciones: sueltos });
+        }
+        const opciones = grupos.flatMap((g) => g.opciones);
         return (
           <div key={p.id} className="border border-[var(--color-line)] rounded-[10px] bg-white">
             <div className="flex items-center gap-2.5 pl-4 pr-2 py-2 border-b border-[var(--color-divider-faint)]">
@@ -120,13 +128,17 @@ export default function EditorProblemas({
                 </div>
               </div>
               {opciones.length > 0 ? (
-                <div>
-                  <div className="text-cap opacity-62 mb-2">{cat?.grupoLabel ?? "Detalle"}</div>
-                  <ListaMarcable
-                    opciones={opciones}
-                    marcados={p.items}
-                    onCambiar={(fn) => cambiarProblema(p.id, { items: fn(p.items) })}
-                  />
+                <div className="flex flex-col gap-3">
+                  {grupos.map((g) => (
+                    <div key={g.titulo}>
+                      <div className="text-cap opacity-62 mb-2">{g.titulo}</div>
+                      <ListaMarcable
+                        opciones={g.opciones}
+                        marcados={p.items}
+                        onCambiar={(fn) => cambiarProblema(p.id, { items: fn(p.items) })}
+                      />
+                    </div>
+                  ))}
                 </div>
               ) : null}
               <div className="field">

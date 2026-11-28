@@ -358,6 +358,10 @@
   .me small {
     color: var(--muted);
     font-size: 0.75rem;
+    /* Un rol largo no parte la línea ni empuja el menú: se corta y el texto completo va en title. */
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .me svg.i {
     width: 16px;
@@ -3780,214 +3784,35 @@
   }
 }
 
-/* ---------- Checklist ---------- */
+/* ---------- Checklist ----------
+   Las reglas .ck-* son las de la demo (rediseno-secciones.css). Aquí solo:
+   el interruptor «Obligatoria» de la base de la demo, y dos decisiones del
+   usuario: el punto de cambios va morado y la cabecera de sección en --canvas. */
 .dmc {
-  .wrap.ck > * {
-    min-width: 0;
+  .switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:.8125rem;color:var(--muted);position:relative}
+  .switch input{position:absolute;opacity:0;width:1px;height:1px}
+  .sw{position:relative;width:34px;height:20px;border-radius:999px;background:#D9D1DE;transition:background .2s;flex:none}
+  .sw::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .2s}
+  .switch input:checked + .sw{background:var(--purple)}
+  .switch input:checked + .sw::after{transform:translateX(14px)}
+  .switch input:focus-visible + .sw{outline:2px solid var(--purple);outline-offset:2px}
+  .ck {
+    .ck-tabs .dot{background:var(--purple)}
+    .ck-sec{border:1px solid var(--line)}
+    .ck-sh{background:var(--canvas);color:var(--ink);border-bottom:1px solid var(--line)}
+    .ck-sec[data-closed] .ck-sh{border-bottom:0}
+    .ck-sh input{border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+    .ck-sh input:focus{border-color:var(--purple);background:var(--paper);box-shadow:0 0 0 3px var(--ring)}
+    .ck-sh input::placeholder{color:var(--grey)}
+    .ck-sh input[aria-invalid]{border-color:var(--red);background:var(--red-soft)}
+    .ck-sh .meta{color:var(--muted)}
+    .ck-sbtn{border-color:var(--line);background:var(--paper);color:var(--ink)}
+    .ck-sbtn:hover:not(:disabled){background:var(--paper);border-color:var(--lilac);color:var(--purple)}
+    .ck-sbtn.warn,.ck-sbtn.warn:hover:not(:disabled){background:var(--red);border-color:var(--red);color:#fff}
+    .ck-sh .ck-sbtn.col{border-color:transparent;background:transparent}
   }
-  .ck-bloque {
-    padding: 18px 18px 4px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--paper);
-  }
-  .ck-bloque > :last-child {
-    margin-bottom: 14px;
-  }
-  .ck-vista {
-    display: grid;
-    gap: 10px;
-  }
-  .ck-vista h3 {
-    margin: 8px 0 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-  }
-  .ck-vista p {
-    margin: 0;
-    color: var(--muted);
-    font-size: 0.8125rem;
-  }
-  .ck-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .ck-trabajo {
-    display: grid;
-    gap: 6px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-  }
-  .ck-trabajo > span {
-    color: var(--muted);
-    font-size: 0.75rem;
-  }
-  .ck-trabajo ul {
-    display: grid;
-    gap: 4px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .ck-trabajo li {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 7px 10px;
-    border-radius: 8px;
-    background: var(--canvas);
-    font-size: 0.875rem;
-  }
-  .ck-trabajo li small {
-    color: var(--purple);
-    font-weight: 600;
-  }
-  @media (max-width: 760px) {
-    .cab-pestanas .v-tabs {
-      width: 100%;
-    }
-    .ck-bloque {
-      padding: 14px 12px 4px;
-    }
-  }
-}
-
-/* ---------- Panel de técnico: ajustes sobre el prototipo ---------- */
-.dmc {
-  .tp {
-    padding-bottom: 0;
-  }
-  .tp.con-tabs {
-    padding-bottom: 84px;
-  }
-  .tp-top-in {
-    height: 56px;
-  }
-  .tp-brand img {
-    height: 24px;
-    width: auto;
-  }
-  .tp-contenido {
-    width: 100%;
-    max-width: 720px;
-    min-width: 0;
-    margin: 0 auto;
-    overflow-wrap: anywhere;
-  }
-  .tp-contenido .tp-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* Los botones y cajas de las pantallas de terreno: grandes, táctiles y redondeados. */
-  .tp-contenido :is(button, a)[class*="min-h-"] {
-    border-radius: 14px;
-  }
-  .tp-contenido .tp-seg button {
-    min-height: 40px;
-    border-radius: 9px;
-  }
-  .tp-admin-in form {
-    margin: 0;
-  }
-  .primera {
-    display: inline-block;
-  }
-  .primera::first-letter {
-    text-transform: uppercase;
-  }
-  .tp-h2 h2.atrasado {
-    color: var(--red);
-  }
-  .tp-card h3 {
-    font-family: var(--font-body);
-  }
-  .tp-mall {
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--paper);
-  }
-  .tp-mall summary {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 64px;
-    padding: 12px 16px;
-    list-style: none;
-    cursor: pointer;
-  }
-  .tp-mall summary::-webkit-details-marker {
-    display: none;
-  }
-  .tp-mall summary > span {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-  }
-  .tp-mall summary b {
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 1.125rem;
-  }
-  .tp-mall summary small {
-    color: var(--muted);
-    font-size: 0.75rem;
-  }
-  .tp-mall summary svg.i {
-    transition: transform 0.2s;
-  }
-  .tp-mall[open] summary svg.i {
-    transform: rotate(180deg);
-  }
-  .tp-mall > .tp-list {
-    padding: 10px;
-    border-top: 1px solid var(--line);
-    border-radius: 0 0 16px 16px;
-    background: var(--canvas);
-  }
-  .tp-espera {
-    display: grid;
-    gap: 8px;
-    padding: 14px;
-    border: 1px solid var(--lilac-line);
-    border-radius: 16px;
-    background: var(--lilac-soft);
-    color: var(--purple-deep);
-  }
-  .tp-espera p {
-    margin: 0;
-    font-size: 0.8125rem;
-  }
-  .tp-espera .btn-out {
-    justify-content: flex-start;
-    white-space: normal;
-    text-align: left;
-  }
-  @media (min-width: 900px) {
-    .tp.con-tabs {
-      padding-bottom: 0;
-    }
-    .tp-tabs-bot {
-      display: none;
-    }
-    .tp-tabs-top {
-      display: flex;
-      gap: 6px;
-      margin-left: 18px;
-    }
-    .tp-tabs-top a {
-      flex: none;
-      flex-direction: row;
-      gap: 8px;
-      min-height: 40px;
-      padding: 0 14px;
-      border-radius: 10px;
-      font-size: 0.8125rem;
-    }
-    .tp-tabs-top a[aria-current="page"] {
-      background: var(--lilac-soft);
-    }
-  }
+  /* La demo estira el botón primario de la cabecera en el celular (.v-actions .btn-pri{flex:1} bajo 760 px). */
+  @media (max-width:760px){ .ck .v-actions #ckSave{flex:1} }
 }
 
 /* El panel flotante que abre hacia la derecha. */

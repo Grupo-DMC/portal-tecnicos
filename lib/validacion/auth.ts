@@ -22,9 +22,7 @@ export const entradaCambioPassword = z.object({
   repetida: z.string().max(PASSWORD_MAX),
 });
 
-export const entradaAtenderSolicitud = z.object({
-  id: idPositivo,
-  passwordTemporal: z.string().max(PASSWORD_MAX, "La contraseña es demasiado larga (máximo 72 caracteres)."),
-});
+/** La clave temporal la genera el servidor: solo viaja el id de la solicitud. */
+export const entradaAtenderSolicitud = idPositivo;
 
 export const entradaDescartarSolicitud = idPositivo;

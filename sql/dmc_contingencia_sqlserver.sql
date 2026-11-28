@@ -317,6 +317,7 @@ CREATE TABLE dmc.catalogo_problema_opcion (
     -- 0 = el técnico solo la marca; 1 = la marca y le pone cantidad.
     permite_cantidad bit      NOT NULL CONSTRAINT df_cat_prob_op_cantidad DEFAULT (0),
     activo       bit          NOT NULL CONSTRAINT df_cat_prob_op_activo DEFAULT (1),
+    grupo        nvarchar(60) NULL,            -- NULL = primer grupo (grupo_label); texto = grupo adicional (migración 048)
     CONSTRAINT pk_catalogo_problema_opcion PRIMARY KEY (id),
     CONSTRAINT uq_catalogo_problema_opcion UNIQUE (problema_id, etiqueta),
     CONSTRAINT fk_cat_prob_opcion FOREIGN KEY (problema_id)
@@ -629,6 +630,7 @@ CREATE TABLE dmc.contacto (
     telefono        varchar(30)   NULL,
     activo          bit           NOT NULL CONSTRAINT df_contacto_activo DEFAULT (1),
     motivo_inactivo nvarchar(400) NULL,         -- obligatorio si activo = 0 (migración 039)
+    recibe_actas    bit           NOT NULL CONSTRAINT df_contacto_recibe_actas DEFAULT (0), -- migración 047
     creado_en       datetime2(0)  NOT NULL CONSTRAINT df_contacto_creado DEFAULT (SYSDATETIME()),
     actualizado_en  datetime2(0)  NOT NULL CONSTRAINT df_contacto_actualizado DEFAULT (SYSDATETIME()),
     CONSTRAINT pk_contacto PRIMARY KEY (id),
@@ -1605,14 +1607,13 @@ FROM (VALUES
         ('panel.ver'),
         ('visitas.ver'), ('visitas.crear'), ('visitas.editar'), ('visitas.reprogramar'), ('visitas.enviar'),
         ('reagendas.ver'), ('reagendas.gestionar'),
-        ('problemas.ver'), ('problemas.editar'),
+        ('problemas.ver'), ('problemas.editar'), ('problemas.gestionar'),
         ('tecnicos.ver'), ('tecnicos.crear'), ('tecnicos.editar'),
         ('usuarios.ver'), ('usuarios.crear'), ('usuarios.editar'), ('usuarios.contrasenas'),
         ('clientes.ver'), ('clientes.crear'), ('clientes.editar'),
         ('sucursales.ver'), ('sucursales.crear'), ('sucursales.editar'),
         ('malls.ver'), ('malls.crear'), ('malls.editar'),
         ('marcas.ver'), ('marcas.crear'), ('marcas.editar'),
-        ('contactos.ver'), ('contactos.crear'), ('contactos.editar'),
         ('checklist.ver'), ('checklist.editar')
 ) AS x(permiso);
 GO
@@ -1741,6 +1742,49 @@ INSERT INTO dmc.schema_version (version, descripcion)
 VALUES (44, N'Varios roles por cuenta: dmc.usuario_rol');
 INSERT INTO dmc.schema_version (version, descripcion)
 VALUES (45, N'Fuera dmc.usuario.rol: los roles viven en dmc.usuario_rol');
+GO
+/* Permiso problemas.gestionar (migración 046): el Coordinador ya lo trae arriba. */
+INSERT INTO dmc.schema_version (version, descripcion)
+VALUES (46, N'Permiso problemas.gestionar: el checklist de gestión de Problemas');
+GO
+/* Contacto: recibe las actas por correo (migración 047). */
+INSERT INTO dmc.schema_version (version, descripcion)
+VALUES (47, N'Contacto: recibe las actas por correo');
+GO
+/* Varios grupos de subdetalles por tipo de problema (migración 048). */
+INSERT INTO dmc.schema_version (version, descripcion)
+VALUES (48, N'Varios grupos de subdetalles por tipo de problema');
+GO
+/* Campanita: avisos leídos uno a uno y sonido por cuenta (migración 049). */
+CREATE TABLE dmc.notificacion_leida (
+    usuario_id    bigint        NOT NULL,
+    actividad_id  bigint        NOT NULL,
+    leida_en      datetime2(0)  NOT NULL CONSTRAINT df_notificacion_leida_en DEFAULT (SYSDATETIME()),
+    CONSTRAINT pk_notificacion_leida PRIMARY KEY (usuario_id, actividad_id)
+);
+GO
+ALTER TABLE dmc.notificacion_usuario ADD sonido bit NOT NULL CONSTRAINT df_notif_usuario_sonido DEFAULT (0);
+GO
+INSERT INTO dmc.schema_version (version, descripcion)
+VALUES (49, N'Campanita: avisos leídos uno a uno y sonido por cuenta');
+GO
+/* Sesiones por equipo (migración 050). La app la usa solo con SESIONES_POR_EQUIPO=1. */
+CREATE TABLE dmc.usuario_sesion (
+    id          char(32)       NOT NULL,
+    usuario_id  bigint         NOT NULL,
+    creada_en   datetime2(0)   NOT NULL CONSTRAINT df_usuario_sesion_creada DEFAULT (SYSDATETIME()),
+    vista_en    datetime2(0)   NOT NULL CONSTRAINT df_usuario_sesion_vista DEFAULT (SYSDATETIME()),
+    agente      nvarchar(300)  NULL,
+    ip          varchar(45)    NULL,
+    ciudad      nvarchar(80)   NULL,
+    cerrada_en  datetime2(0)   NULL,
+    CONSTRAINT pk_usuario_sesion PRIMARY KEY (id)
+);
+GO
+CREATE INDEX ix_usuario_sesion_usuario ON dmc.usuario_sesion (usuario_id, vista_en DESC) WHERE cerrada_en IS NULL;
+GO
+INSERT INTO dmc.schema_version (version, descripcion)
+VALUES (50, N'Sesiones por equipo (Mi cuenta): usuario_sesion');
 GO
 
 

@@ -113,6 +113,7 @@ interface FilaVisita {
   responsable_telefono: string | null;
   responsable_cargo: string | null;
   motivo_pendiente: string | null;
+  estado_desde: string | null;
   tomada_por: number | null;
   cerrada_por: number | null;
   problema_origen_id: number | null;
@@ -170,6 +171,13 @@ export const MOTIVO_PENDIENTE = `
     WHERE h.visita_id = v.id AND h.estado = v.estado AND h.motivo IS NOT NULL
     ORDER BY h.ocurrido_en DESC, h.id DESC)`;
 
+/** Desde cuándo está en su estado actual: la última fila de la bitácora con ese estado. */
+export const ESTADO_DESDE = `
+  (SELECT TOP 1 ${F_TS("h.ocurrido_en")}
+     FROM ${T.visita_estado_historial} h
+    WHERE h.visita_id = v.id AND h.estado = v.estado
+    ORDER BY h.ocurrido_en DESC, h.id DESC)`;
+
 /**
  * Quién tiene tomada una visita EN_CURSO: el asignado o el ayudante.
  *
@@ -207,6 +215,7 @@ const SELECT_VISITA = `
          v.trabajo_solicitado, v.indicaciones_acceso, v.responsable_nombre,
          v.responsable_rut, v.responsable_telefono, v.responsable_cargo,
          ${MOTIVO_PENDIENTE} AS motivo_pendiente,
+         ${ESTADO_DESDE} AS estado_desde,
          ${TOMADA_POR} AS tomada_por,
          ${CERRADA_POR} AS cerrada_por,
          v.problema_origen_id, v.creada_en_terreno, v.creada_por,
@@ -568,12 +577,13 @@ async function cargar(filtro: Filtro): Promise<Visita[]> {
       responsableTelefono: v.responsable_telefono,
       responsableCargo: v.responsable_cargo,
       motivoPendiente: v.motivo_pendiente,
+      estadoDesde: v.estado_desde,
       problemaOrigenId: numONull(v.problema_origen_id),
       creadaEnTerreno: Boolean(v.creada_en_terreno),
       // Quién agendó o registró la visita (tecnico.visita.creada_por). Null en las
       // anteriores a que se guardara.
       creadaPor:
-        v.creada_por === null ? null : { id: num(v.creada_por), nombre: v.uc_nombre?.trim() || v.uc_email || null },
+        v.creada_por === null ? null : { id: num(v.creada_por), nombre: v.uc_nombre?.trim() || v.uc_email || null, email: v.uc_email },
       creadoEn: v.creado_en,
 
       cliente: {
@@ -839,6 +849,36 @@ export async function getEquipoDeVisita(folio: string): Promise<EquipoVisita | u
     tecnicoAyudanteId: numONull(v.tecnico_ayudante_id),
     tomadaPorTecnicoId: numONull(v.tomada_por),
   };
+}
+
+/** El folio de otra visita que este técnico tiene en curso (la inició él), o null. */
+export async function otraEnCurso(tecnicoId: number, folio: string): Promise<string | null> {
+  const [v] = await consultaCon<{ folio: string }>(
+    `SELECT TOP 1 v.folio FROM ${T.visita} v
+      WHERE v.activo = 1 AND v.estado = 'EN_CURSO' AND v.folio <> @folio
+        AND (v.tecnico_id = @tec OR v.tecnico_ayudante_id = @tec) AND ${TOMADA_POR} = @tec
+      ORDER BY v.id`,
+    [
+      ["folio", sql.VarChar(16), folio],
+      ["tec", sql.BigInt, tecnicoId],
+    ]
+  );
+  return v?.folio ?? null;
+}
+
+/** Cuántas visitas abiertas de este técnico quedaron de días anteriores (la insignia de «Visitas»). */
+export async function contarAtrasadas(tecnicoId: number, hoy: string): Promise<number> {
+  const [r] = await consultaCon<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM ${T.visita} v
+      WHERE v.activo = 1 AND v.estado IN ('PROGRAMADA', 'EN_CURSO', 'PENDIENTE')
+        AND (v.tecnico_id = @tec OR v.tecnico_ayudante_id = @tec)
+        AND ISNULL(v.fecha_hasta, v.fecha_programada) < @hoy`,
+    [
+      ["tec", sql.BigInt, tecnicoId],
+      ["hoy", sql.Date, hoy],
+    ]
+  );
+  return num(r?.n ?? 0);
 }
 
 /** Una visita eliminada, para que el administrador la abra. Mismo cuidado con el rol. */

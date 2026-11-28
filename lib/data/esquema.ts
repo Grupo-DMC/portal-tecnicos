@@ -8,10 +8,9 @@ import { T } from "@/lib/db/esquema";
 // constante en el mismo commit.
 
 /** La versión que este código necesita. */
-// 44 y no 45: la app nueva ya no lee tecnico.usuario.rol, así que funciona antes y
-// después de que la 045 borre esa columna.
-
-export const VERSION_ESQUEMA = 44;
+// 46: el permiso problemas.gestionar (migración 046).
+// 47: contacto.recibe_actas (migración 047).
+export const VERSION_ESQUEMA = 50;
 
 /** La versión aplicada en la base: la mayor registrada. Para una consulta. */
 export const SQL_VERSION_ESQUEMA = `(SELECT MAX(version) FROM ${T.schema_version})`;

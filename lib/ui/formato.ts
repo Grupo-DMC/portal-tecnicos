@@ -1,3 +1,4 @@
+import { normalizar } from "@/lib/ui/normalizar";
 // Formateo de RUT y teléfono chileno — mismas reglas que fmtRut/fmtTel del
 // mockup (Claude Design · "DMC Contingencia Movil"). Se aplican en cada
 // pulsación para que el técnico no tenga que escribir puntos ni guiones.
@@ -178,10 +179,8 @@ export function mensajeRut(v: string): string | null {
   return null;
 }
 
-/** Para buscar sin tildes ni mayúsculas: «egana» también encuentra «Egaña». */
-export function sinTildes(texto: string): string {
-  return String(texto ?? "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
-}
+/** Para buscar sin tildes ni mayúsculas: «egana» también encuentra «Egaña». Es `normalizar` (lib/ui/normalizar). */
+export const sinTildes = (texto: string | null | undefined): string => normalizar(texto);
 
 /** «12 Ana Pérez»: quien agendó o registró la visita (id y nombre del usuario), o null si no se guardó. */
 export function autorDeVisita(visita: { creadaPor?: { id: number; nombre: string | null } | null }): string | null {

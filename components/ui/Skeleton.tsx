@@ -171,3 +171,24 @@ export function SkBarras({ n = 12, alto = 150 }: { n?: number; alto?: number }) 
     </div>
   );
 }
+
+/**
+ * Filas de silueta dentro de una tabla que ya está pintada: se muestran cuando el
+ * servidor tarda en responder una búsqueda (lib/ui/busqueda, `lento`), en vez de
+ * «Cargando…» o de la tabla vacía.
+ */
+export function SkFilas({ columnas, filas = 8 }: { columnas: number; filas?: number }) {
+  return (
+    <>
+      {Array.from({ length: filas }, (_, i) => (
+        <tr key={`sk-${i}`} aria-hidden="true" className="sk-fila">
+          {Array.from({ length: columnas }, (_, j) => (
+            <td key={j}>
+              <Sk w={`${55 + ((i * 7 + j * 13) % 40)}%`} h={j === 0 ? 13 : 11} />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}

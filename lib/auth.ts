@@ -12,6 +12,7 @@ import {
 } from "@/lib/data/usuarios";
 import { intentoBloqueado, registrarIntento } from "@/lib/data/intentos-login";
 import { accesoDeUsuario } from "@/lib/data/roles";
+import { abrirSesionEquipo, sesionEquipoAbierta, sesionesPorEquipo } from "@/lib/data/sesiones";
 import { tiene } from "@/lib/permisos";
 import { enPanel, inicioDelModo, modosDisponibles, resolverModo, type Modo } from "@/lib/roles";
 import type { Tecnico, Usuario } from "@/lib/types";
@@ -99,15 +100,64 @@ export async function autenticar(email: string, password: string, ip: string | n
 /**
  * Firma la cookie de sesión. Sin `modo`, la cuenta entra al que le toca por
  * defecto (el panel, si tiene uno).
+ *
+ * `sid` es la sesión del equipo (migración 050). Sin pasarlo se conserva la del
+ * token vigente de la misma cuenta: volver a firmar (cambio de modo, de clave)
+ * no abre otra sesión. `null` firma sin ninguna.
  */
-export async function crearSesion(usuarioId: number, sesionVersion: number, modo?: Modo): Promise<void> {
+export async function crearSesion(
+  usuarioId: number,
+  sesionVersion: number,
+  modo?: Modo,
+  sid?: string | null
+): Promise<void> {
   const store = await cookies();
-  store.set(COOKIE_SESION, await firmarToken(usuarioId, sesionVersion, Date.now(), modo), opcionesCookie(VIGENCIA_SESION));
+  let equipo = sid ?? undefined;
+  if (sid === undefined) {
+    const vigente = await verificarToken(store.get(COOKIE_SESION)?.value);
+    if (vigente?.uid === usuarioId) equipo = vigente.sid;
+  }
+  store.set(
+    COOKIE_SESION,
+    await firmarToken(usuarioId, sesionVersion, Date.now(), modo, equipo),
+    opcionesCookie(VIGENCIA_SESION)
+  );
   store.set(
     COOKIE_EXPIRA,
     String(Math.floor(Date.now() / 1000) + VIGENCIA_SESION),
     opcionesCookie(VIGENCIA_SESION, false)
   );
+}
+
+/**
+ * La sesión de quien acaba de entrar: con SESIONES_POR_EQUIPO abre la del
+ * equipo (navegador, IP y ciudad) y la firma en el token.
+ */
+export async function iniciarSesion(usuarioId: number, sesionVersion: number): Promise<void> {
+  let sid: string | null = null;
+  if (sesionesPorEquipo()) {
+    const h = await headers();
+    const ciudad = h.get("x-vercel-ip-city");
+    let ciudadLegible: string | null = null;
+    try {
+      ciudadLegible = ciudad ? decodeURIComponent(ciudad) : null;
+    } catch {
+      ciudadLegible = null;
+    }
+    sid = await abrirSesionEquipo(usuarioId, {
+      agente: h.get("user-agent"),
+      ip: await ipDeLaPeticion(),
+      ciudad: ciudadLegible,
+    });
+  }
+  await crearSesion(usuarioId, sesionVersion, undefined, sid);
+}
+
+/** El id de la sesión de este equipo, o null (sin sesiones por equipo o token de antes). */
+export async function sidActual(): Promise<string | null> {
+  const store = await cookies();
+  const token = await verificarToken(store.get(COOKIE_SESION)?.value);
+  return token?.sid ?? null;
 }
 
 export async function cerrarSesion(): Promise<void> {
@@ -146,6 +196,12 @@ const leerSesion = cache(async function leerSesion(): Promise<SesionLeida | null
     const registro = await getUsuarioPorId(token.uid);
     if (!registro || !registro.usuario.activo) return null;
     if (registro.sesionVersion !== token.sv) return null;
+    // Con sesiones por equipo, la de este equipo tiene que seguir abierta: se
+    // pudo cerrar desde Mi cuenta en otro equipo.
+    if (token.sid && sesionesPorEquipo()) {
+      const inactivo = VIGENCIA_SESION - (token.exp - Date.now() / 1000);
+      if (!(await sesionEquipoAbierta(token.sid, token.uid, inactivo))) return null;
+    }
     // El modo del token es solo lo que pidió: si ya no tiene ese rol (o su
     // técnico se desactivó), queda en el que sí tenga; si no tiene ninguno,
     // no hay sesión.
@@ -216,6 +272,13 @@ export async function rutaSinSesion(): Promise<string> {
  * La sesión de alguien del panel que tiene ese permiso, o null. Es la puerta
  * de cada acción del servidor: que el botón no se muestre no impide llamarla.
  */
+/** Como sesionCon, pero basta con uno de los permisos. */
+export async function sesionConAlguno(permisos: readonly string[]): Promise<Sesion | null> {
+  const sesion = await getSesion();
+  if (!sesion || !enPanel(sesion)) return null;
+  return permisos.some((p) => tiene(sesion.permisos, p)) ? sesion : null;
+}
+
 export async function sesionCon(permiso: string): Promise<Sesion | null> {
   const sesion = await getSesion();
   // En modo técnico no se usa el panel, aunque la cuenta tenga rol en él.

@@ -1,3 +1,4 @@
+import { normalizar } from "@/lib/ui/normalizar";
 import type { CatalogoMotivo, CatalogoTrabajo } from "@/lib/types";
 
 /**
@@ -11,12 +12,7 @@ import type { CatalogoMotivo, CatalogoTrabajo } from "@/lib/types";
  * Reinstalación y desinstalación no cuentan.
  */
 export function motivoPideHora(nombre: string | null | undefined): boolean {
-  return (nombre ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .trim()
-    .toLowerCase()
-    .startsWith("instalacion");
+  return normalizar(nombre).startsWith("instalacion");
 }
 
 /** Basta con que uno de los motivos marcados sea una instalación. */

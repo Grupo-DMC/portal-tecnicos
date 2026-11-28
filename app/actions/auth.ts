@@ -7,6 +7,8 @@ import {
   cerrarSesion,
   crearSesion,
   getSesion,
+  iniciarSesion,
+  sidActual,
   getSesionPorCambiarPassword,
   cambiarModoDeSesion,
   inicioDeSesion,
@@ -20,6 +22,7 @@ import { registrarActividad } from "@/lib/data/actividad";
 import { liberarReservasDelUsuario } from "@/lib/data/reservas";
 import { log } from "@/lib/log";
 import { cambiarPasswordPropia, revocarSesiones } from "@/lib/data/usuarios";
+import { cerrarOtrasSesionesEquipo, cerrarSesionEquipo, sesionesPorEquipo } from "@/lib/data/sesiones";
 import { validarPasswordNueva } from "@/lib/password";
 import { validar } from "@/lib/validacion/comun";
 import { entradaCambioPassword, entradaLogin, entradaSolicitudPassword } from "@/lib/validacion/auth";
@@ -55,7 +58,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     // Firmar la cookie también puede fallar (SESSION_SECRET sin definir), así
     // que entra en el mismo try. Sin modo en el token: entra al que le toca por
     // defecto, que es el panel para quien tiene panel y técnico.
-    await crearSesion(usuario.id, sesionVersion);
+    await iniciarSesion(usuario.id, sesionVersion);
     const modo = resolverModo(undefined, modosDisponibles(usuario.roles, !!tecnico?.activo));
     destino = debeCambiarPassword ? "/cambiar-password" : inicioDelModo(modo ?? "panel");
   } catch (err) {
@@ -140,6 +143,7 @@ export async function cambiarPasswordAction(
   try {
     const version = await cambiarPasswordPropia(sesion.usuario.id, nueva);
     if (version === null) return { error: "La contraseña nueva tiene que ser distinta de la que te entregaron." };
+    if (sesionesPorEquipo()) await cerrarOtrasSesionesEquipo(sesion.usuario.id, await sidActual());
     await crearSesion(sesion.usuario.id, version);
     await auditar(sesion, { accion: "password.cambio", entidad: "usuario", entidadId: sesion.usuario.id });
   } catch (err) {
@@ -159,7 +163,13 @@ export async function logoutAction() {
   // El navegador deja de recibir avisos push de esta cuenta.
   if (sesion) await borrarSuscripcionesDeUsuario(sesion.usuario.id);
   // Y el token deja de valer en el servidor, no solo se borra la cookie de este navegador.
-  if (sesion) await revocarSesiones(sesion.usuario.id).catch((err) => log.error("logout.revocar", { err }));
+  // Con sesiones por equipo se cierra solo la de este equipo; sin ellas, todas
+  // (la versión de sesión es una sola por cuenta).
+  if (sesion) {
+    const sid = sesionesPorEquipo() ? await sidActual() : null;
+    const cerrar = sid ? cerrarSesionEquipo(sesion.usuario.id, sid) : revocarSesiones(sesion.usuario.id);
+    await cerrar.catch((err) => log.error("logout.revocar", { err }));
+  }
   await cerrarSesion();
   redirect("/login");
 }

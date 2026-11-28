@@ -54,6 +54,12 @@ export interface TokenSesion {
    */
   modo?: Modo;
   /**
+   * La sesión de este equipo en usuario_sesion (migración 050), con
+   * SESIONES_POR_EQUIPO=1. Permite cerrar la sesión de un equipo sin tocar las
+   * demás. Sin él (tokens de antes, o con la función apagada) vale solo la versión.
+   */
+  sid?: string;
+  /**
    * El token se firmó antes de que existiera `sv`. Vale como versión 0 —la de
    * toda cuenta que nunca la subió— y el middleware lo vuelve a firmar con
    * versión en la primera petición. No viaja en el token.
@@ -102,15 +108,20 @@ function deBase64Url(texto: string) {
   return bytes;
 }
 
-/** Firma `{uid, exp, sv, modo?}` y devuelve el valor a guardar en la cookie. */
+/** El id de una sesión por equipo: 32 caracteres hex. */
+export const FORMA_SID = /^[0-9a-f]{32}$/;
+
+/** Firma `{uid, exp, sv, modo?, sid?}` y devuelve el valor a guardar en la cookie. */
 export async function firmarToken(
   usuarioId: number,
   sesionVersion: number,
   ahora = Date.now(),
-  modo?: Modo
+  modo?: Modo,
+  sid?: string
 ): Promise<string> {
   const carga: TokenSesion = { uid: usuarioId, exp: Math.floor(ahora / 1000) + VIGENCIA_SESION, sv: sesionVersion };
   if (modo) carga.modo = modo;
+  if (sid) carga.sid = sid;
   const cuerpo = aBase64Url(codificador.encode(JSON.stringify(carga)));
   const firma = await crypto.subtle.sign("HMAC", await clave(), codificador.encode(cuerpo));
   return `${cuerpo}.${aBase64Url(new Uint8Array(firma))}`;
@@ -145,12 +156,13 @@ export async function verificarToken(token: string | undefined, ahora = Date.now
       return null;
     }
 
-    const { uid, exp, sv, modo } = carga as Partial<TokenSesion> & { uid: number; exp: number };
+    const { uid, exp, sv, modo, sid } = carga as Partial<TokenSesion> & { uid: number; exp: number };
     if (!Number.isInteger(uid) || uid <= 0) return null;
     if (exp * 1000 <= ahora) return null;
     // Un modo que no existe solo puede salir de un token que no firmamos así.
     if (modo !== undefined && !esModo(modo)) return null;
-    const conModo = modo === undefined ? {} : { modo };
+    if (sid !== undefined && (typeof sid !== "string" || !FORMA_SID.test(sid))) return null;
+    const conModo = { ...(modo === undefined ? {} : { modo }), ...(sid === undefined ? {} : { sid }) };
     if (sv === undefined) return { uid, exp, sv: 0, sinVersion: true, ...conModo };
     if (typeof sv !== "number" || !Number.isInteger(sv) || sv < 0) return null;
     return { uid, exp, sv, ...conModo };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PERMISOS_COORDINADOR,
+  PERMISOS_DEL_EDITOR,
   TODOS_LOS_PERMISOS,
   motivoCuentaAjena,
   normalizarPermisos,
@@ -13,6 +14,14 @@ describe("catálogo", () => {
   it("cada permiso es <módulo>.<acción> sin repetidos", () => {
     expect(new Set(TODOS_LOS_PERMISOS).size).toBe(TODOS_LOS_PERMISOS.length);
     for (const p of TODOS_LOS_PERMISOS) expect(p).toMatch(/^[a-z]+\.[A-Za-z]+$/);
+  });
+
+  it("el editor de roles ofrece 36 permisos: sin Contactos ni Reagendas, con la gestión de Problemas", () => {
+    expect(PERMISOS_DEL_EDITOR).toHaveLength(36);
+    expect(PERMISOS_DEL_EDITOR.some((p) => p.startsWith("contactos.") || p.startsWith("reagendas."))).toBe(false);
+    expect(PERMISOS_DEL_EDITOR).toContain("problemas.gestionar");
+    // Las pantallas de Reagendas siguen en su dirección: el administrador conserva sus permisos.
+    expect(TODOS_LOS_PERMISOS).toContain("reagendas.gestionar");
   });
 
   it("el coordinador no tiene lo exclusivo del administrador", () => {

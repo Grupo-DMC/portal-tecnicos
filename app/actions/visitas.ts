@@ -6,12 +6,14 @@ import { getSesion } from "@/lib/auth";
 import { tiene } from "@/lib/permisos";
 import {
   cambiarEstadoVisita,
-  crearEIniciarVisita,
+  crearVisita,
   getEquipoDeVisita,
   getVisitaCompletaPorFolio,
   guardarActa,
   iniciarVisita,
+  otraEnCurso,
 } from "@/lib/data/visitas";
+import { hoyISO } from "@/lib/ui/fecha";
 import type { ActaEntrada } from "@/lib/contratos/acta";
 import { registrarPersonaLocal } from "@/lib/data/personas-local";
 import { getSucursal } from "@/lib/data/maestros";
@@ -53,11 +55,18 @@ async function visitaDelTecnico(folio: string) {
 }
 
 function revalidar(folio: string) {
-  revalidatePath("/tecnico");
-  revalidatePath("/tecnico/visitas");
-  revalidatePath(`/tecnico/visitas/${folio}`);
-  revalidatePath("/tecnico/perfil");
+  revalidatePath("/tecnico", "layout");
+  revalidatePath(`/tecnico/visita/${folio}`);
   revalidatePath("/admin", "layout");
+}
+
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** «jueves, 26 de noviembre» (tpDayName de la demo). */
+function nombreDia(iso: string): string {
+  const [a, m, d] = iso.split("-").map(Number);
+  const f = new Date(Date.UTC(a, m - 1, d));
+  return `${DIAS[f.getUTCDay()]}, ${d} de ${MESES[m - 1]}`;
 }
 
 function comoError(err: unknown, contexto: string): ResultadoAccion {
@@ -75,6 +84,13 @@ export async function iniciarVisitaAction(folioPedido: string): Promise<Resultad
   const contexto = await visitaDelTecnico(folio);
   if (!contexto) return { ok: false, error: "No encontramos esa visita entre las tuyas." };
   const { visita, sesion, tecnico } = contexto;
+  // Solo el mismo día (o una atrasada): una visita de otro día no se empieza antes.
+  if (visita.fechaProgramada > hoyISO()) return { ok: false, error: `Se puede iniciar el ${nombreDia(visita.fechaProgramada)}.` };
+  // Una sola en curso a la vez.
+  const corriendo = await otraEnCurso(tecnico.id, folio);
+  if (corriendo) {
+    return { ok: false, error: `Ya tienes en curso ${corriendo}. Termínala o reagéndala antes de iniciar otra.` };
+  }
 
   try {
     // Quién la puede iniciar y si ya la tomó el otro se decide con la fila
@@ -146,6 +162,15 @@ export async function guardarActaAction(entradaPedida: ActaEntrada): Promise<Res
         texto: `completó la visita ${entrada.folio} y cerró el acta`,
         folio: entrada.folio,
       });
+      // Problemas nuevos: su propio aviso (seg_prob de la demo).
+      if (entrada.problemas.length) {
+        const n = entrada.problemas.length;
+        await registrarActividad(sesion, {
+          tipo: "problema.alta",
+          texto: `levantó ${n === 1 ? "1 problema" : `${n} problemas`} en ${entrada.folio}`,
+          folio: entrada.folio,
+        });
+      }
     }
     // Quien firmó queda en la lista de la tienda para la próxima visita. El
     // acta ya está confirmada: si esto falla no puede devolverse "No se pudo
@@ -256,8 +281,9 @@ export async function cambiarEstadoVisitaAction(pedido: {
 }
 
 /**
- * "Agregar visita" desde el celular: la visita que el técnico hace fuera de su
- * planificación. Nace asignada a él y queda EN_CURSO para llenar el acta.
+ * «Agregar visita» desde el celular (#tpAdd de la demo): la visita que le piden
+ * al técnico en terreno. Nace PROGRAMADA a su nombre, «solicitada por» su correo
+ * desde terreno, y coordinación la ve en su panel (y en la campanita).
  */
 export async function crearVisitaTecnicoAction(pedido: {
   sucursalId: number;
@@ -267,12 +293,6 @@ export async function crearVisitaTecnicoAction(pedido: {
   motivosCodigos?: string[];
   fecha: string;
   hora: string | null;
-  /** El compañero, cuando van dos técnicos al mismo local. */
-  tecnicoAyudanteId?: number | null;
-  responsableNombre: string;
-  responsableRut: string;
-  responsableTelefono: string;
-  responsableCargo?: string;
   trabajo: string;
 }): Promise<ResultadoAccion> {
   const sesion = await getSesion();
@@ -280,54 +300,53 @@ export async function crearVisitaTecnicoAction(pedido: {
   if (!tiene(sesion.permisos, "celular.crearVisita")) {
     return { ok: false, error: "Tu rol no puede agregar visitas desde el celular." };
   }
-  const entrada = validar(entradaCrearVisitaTecnico, pedido, "crearVisitaTecnico");
+  const entrada = validar(
+    entradaCrearVisitaTecnico,
+    { ...pedido, responsableNombre: "", responsableRut: "", responsableTelefono: "" },
+    "crearVisitaTecnico"
+  );
   if (!entrada.ok) return { ok: false, error: entrada.error };
   const input = entrada.datos;
 
   const sucursal = await getSucursal(input.sucursalId);
-  if (!sucursal) return { ok: false, error: "Elige la sucursal donde estás." };
-  if (!input.motivoCodigo) return { ok: false, error: "Marca al menos un motivo de la visita." };
-  if (!input.fecha) return { ok: false, error: "Elige la fecha de la visita." };
+  if (!sucursal) return { ok: false, error: "Elige la sucursal." };
+  if (!input.motivoCodigo) return { ok: false, error: "Marca al menos un motivo." };
+  if (!input.fecha) return { ok: false, error: "Elige la fecha." };
+  if (input.fecha < hoyISO()) return { ok: false, error: "No puede ser anterior a hoy." };
   // Basta con que una instalación esté entre los motivos marcados.
   const motivosVisita = input.motivosCodigos?.length ? input.motivosCodigos : [input.motivoCodigo];
   if (!input.hora && algunoPideHora(motivosVisita, await listarMotivos())) {
     return { ok: false, error: "La hora es obligatoria para instalaciones." };
   }
-  if (input.tecnicoAyudanteId && input.tecnicoAyudanteId === sesion.tecnico.id) {
-    return { ok: false, error: "El ayudante tiene que ser otro técnico, no tú." };
-  }
 
   try {
-    // Crear e iniciar van en una sola transacción: si iniciar falla no queda
-    // una visita creada y sin iniciar.
-    const res = await crearEIniciarVisita(
+    const creada = await crearVisita(
       {
         clienteId: sucursal.clienteId,
         sucursalId: sucursal.id,
         tecnicoId: sesion.tecnico.id,
-        tecnicoAyudanteId: input.tecnicoAyudanteId ?? null,
+        tecnicoAyudanteId: null,
         motivoCodigo: input.motivoCodigo,
         motivosCodigos: input.motivosCodigos,
         fechaProgramada: input.fecha,
         horaProgramada: input.hora,
-        trabajoSolicitado: input.trabajo.trim() || "Visita agregada por el técnico, fuera de la planificación.",
+        trabajoSolicitado: input.trabajo.trim(),
         indicacionesAcceso: null,
-        responsableNombre: input.responsableNombre || null,
-        responsableRut: input.responsableRut || null,
-        responsableTelefono: input.responsableTelefono || null,
-        responsableCargo: input.responsableCargo || null,
+        responsableNombre: null,
+        responsableRut: null,
+        responsableTelefono: null,
+        responsableCargo: null,
         creadaEnTerreno: true,
       },
-      { tecnicoId: sesion.tecnico.id, usuarioId: sesion.usuario.id }
+      sesion.usuario.id
     );
-    if ("error" in res) return { ok: false, error: res.error };
     await registrarActividad(sesion, {
       tipo: "tecnico.alta",
-      texto: `agregó en terreno la visita ${res.folio}`,
-      folio: res.folio,
+      texto: `agregó en terreno la visita ${creada.folio}`,
+      folio: creada.folio,
     });
-    revalidar(res.folio);
-    return { ok: true, folio: res.folio };
+    revalidar(creada.folio);
+    return { ok: true, folio: creada.folio };
   } catch (err) {
     return comoError(err, "crearVisitaTecnico");
   }

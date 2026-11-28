@@ -392,6 +392,33 @@ describe("usuarios", () => {
     expect((await acc.guardarUsuarioAction(5, usuario({ password: "corta" }) as never)).ok).toBe(false);
   });
 
+  it("la propia cuenta: ni un administrador se desactiva ni se cambia el rol (lo frena el servidor, no solo la pantalla)", async () => {
+    // entrarComo("admin") es la cuenta 1.
+    expect((await acc.guardarUsuarioAction(1, usuario({ roles: ["ADMIN"], rolId: null, activo: false, motivoInactivo: "Prueba", password: "" }) as never)).error).toBe(
+      "No puedes desactivar tu propia cuenta."
+    );
+    let motivo: unknown = null;
+    vi.mocked(guardarUsuario).mockImplementation((async (_id: unknown, _d: unknown, control: { autorizar: (a: unknown, n: unknown) => unknown }) => {
+      motivo = control.autorizar(
+        { id: 1, email: "x", roles: ["ADMIN"], rolId: null, tecnicoId: null, activo: true, permisos: TODOS_LOS_PERMISOS },
+        { roles: ["COORDINADOR"], rolId: 5, tecnicoId: null, permisos: [] }
+      );
+      return { id: 1, sesionVersion: 2 };
+    }) as never);
+    await acc.guardarUsuarioAction(1, usuario({ password: "" }) as never);
+    expect(motivo).toBe("No puedes cambiar tu propio rol.");
+    // Sumarse o quitarse «También es técnico» no es cambiar el rol del panel.
+    vi.mocked(guardarUsuario).mockImplementation((async (_id: unknown, _d: unknown, control: { autorizar: (a: unknown, n: unknown) => unknown }) => {
+      motivo = control.autorizar(
+        { id: 1, email: "x", roles: ["ADMIN"], rolId: null, tecnicoId: null, activo: true, permisos: TODOS_LOS_PERMISOS },
+        { roles: ["ADMIN", "TECNICO"], rolId: null, tecnicoId: 3, permisos: TODOS_LOS_PERMISOS }
+      );
+      return { id: 1, sesionVersion: 2 };
+    }) as never);
+    await acc.guardarUsuarioAction(1, usuario({ roles: ["ADMIN", "TECNICO"], rolId: null, tecnicoId: 3, password: "" }) as never);
+    expect(motivo).toBeNull();
+  });
+
   it("si quien guarda edita su propia cuenta, su sesión se re-firma con la versión nueva", async () => {
     vi.mocked(guardarUsuario).mockResolvedValue({ id: 1, sesionVersion: 4 });
     await acc.guardarUsuarioAction(1, usuario({ password: "" }) as never);

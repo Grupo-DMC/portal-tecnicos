@@ -28,6 +28,17 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "4mb" },
   },
 
+  // Las rutas del panel de técnico de antes (avisos y enlaces guardados).
+  async redirects() {
+    return [
+      { source: "/tecnico/perfil", destination: "/tecnico/cuenta", permanent: false },
+      { source: "/tecnico/visitas/:folio/formulario", destination: "/tecnico/visita/:folio/acta", permanent: false },
+      { source: "/tecnico/visitas/:folio/editar", destination: "/tecnico/visita/:folio/corregir", permanent: false },
+      { source: "/tecnico/visitas/:folio/revisar", destination: "/tecnico/visita/:folio", permanent: false },
+      { source: "/tecnico/visitas/:folio", destination: "/tecnico/visita/:folio", permanent: false },
+    ];
+  },
+
   // Cabeceras de seguridad. La app se sirve por HTTPS en Vercel y maneja
   // sesiones en cookie, así que conviene cerrar lo evidente.
   async headers() {

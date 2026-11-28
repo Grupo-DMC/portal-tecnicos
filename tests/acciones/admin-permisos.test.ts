@@ -58,13 +58,13 @@ const CASOS: Caso[] = [
   caso("eliminarVisitasAction", ["visitas.masivo", "visitas.eliminar"], () => A.eliminarVisitasAction({})),
   caso("actualizarProblemaAction", "problemas.editar", () => A.actualizarProblemaAction({})),
   caso("marcarGestionPendienteAction", "reagendas.gestionar", () => A.marcarGestionPendienteAction({})),
-  caso("marcarGestionProblemaAction", "problemas.editar", () => A.marcarGestionProblemaAction({})),
+  caso("marcarGestionProblemaAction", "problemas.gestionar", () => A.marcarGestionProblemaAction({})),
   caso("enviarActaAction", "visitas.enviar", () => A.enviarActaAction({})),
   caso("guardarChecklistAction", "checklist.editar", () => A.guardarChecklistAction({})),
   caso("guardarPlantillaChecklistAction", "checklist.editar", () => A.guardarPlantillaChecklistAction()),
   caso("reiniciarChecklistAction", "checklist.editar", () => A.reiniciarChecklistAction()),
   caso("guardarSeccionesActaAction", "checklist.editar", () => A.guardarSeccionesActaAction({})),
-  caso("atenderSolicitudPasswordAction", "usuarios.contrasenas", () => A.atenderSolicitudPasswordAction(0, "")),
+  caso("atenderSolicitudPasswordAction", "usuarios.contrasenas", () => A.atenderSolicitudPasswordAction(0)),
   caso("descartarSolicitudPasswordAction", "usuarios.contrasenas", () => A.descartarSolicitudPasswordAction(0)),
   caso("guardarTiendasMallAction", "malls.editar", () => M.guardarTiendasMallAction(0, [])),
   caso("crearSucursalesLoteAction", "sucursales.crear", () => M.crearSucursalesLoteAction(0, [])),
@@ -74,8 +74,6 @@ const CASOS: Caso[] = [
   caso("editarActaAdminAction", "visitas.editarActa", () => ediciones.editarActaAdminAction({} as never)),
   caso("permitirEditarTecnicoAction", "visitas.editarActa", () => ediciones.permitirEditarTecnicoAction("V-1")),
   caso("crearVisitasPapelAction", "visitas.crear", () => papel.crearVisitasPapelAction({ informes: [] })),
-  caso("guardarContactoAction (alta)", "contactos.crear", () => contactos.guardarContactoAction(null, {} as never)),
-  caso("guardarContactoAction (edición)", "contactos.editar", () => contactos.guardarContactoAction(1, {} as never)),
 ];
 
 /** La respuesta es un rechazo por falta de permiso. */
@@ -131,5 +129,27 @@ describe("permisos de las acciones del panel", () => {
   it("un permiso de otro módulo no abre la puerta (visitas.ver no deja crear)", async () => {
     entrarComo("coordinador", { permisos: ["visitas.ver", "panel.ver"] });
     expect(esRechazoDePermiso(await A.crearVisitaAction({}))).toBe(true);
+  });
+});
+
+// Los contactos se editan desde la ficha: basta con poder editar clientes O sucursales.
+describe("contactos: con la ficha de cliente o de sucursal", () => {
+  const llamadas = [
+    () => contactos.guardarContactoAction(null, {} as never),
+    () => contactos.guardarContactoAction(1, {} as never),
+    () => contactos.quitarCargoContactoAction(0, 0),
+  ];
+  it("sin editar clientes ni sucursales → rechazada", async () => {
+    const sin = TODOS_LOS_PERMISOS.filter((p) => p !== "clientes.editar" && p !== "sucursales.editar");
+    for (const llamar of llamadas) {
+      entrarComo("coordinador", { permisos: sin });
+      expect(esRechazoDePermiso(await llamar())).toBe(true);
+    }
+  });
+  it.each(["clientes.editar", "sucursales.editar"])("con %s alcanza", async (permiso) => {
+    for (const llamar of llamadas) {
+      entrarComo("coordinador", { permisos: [permiso] });
+      expect(esRechazoDePermiso(await llamar())).toBe(false);
+    }
   });
 });

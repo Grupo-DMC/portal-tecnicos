@@ -30,8 +30,11 @@ export function urlFotoUsuario(usuarioId: number, version: string | null): strin
   return version ? `/api/usuario/foto/${usuarioId}?v=${encodeURIComponent(version)}` : null;
 }
 
-/** Recorta al centro en cuadrado y reduce a `lado` px, en JPEG. Solo en el navegador. */
-export async function prepararFotoPerfil(archivo: File, lado = 512): Promise<string> {
+/**
+ * Recorta al centro en cuadrado de `lado` × `lado` px, en JPEG (como mcPhoto de la
+ * demo: 256 px, calidad 0,86). Solo en el navegador. El servidor comprueba el tamaño.
+ */
+export async function prepararFotoPerfil(archivo: File, lado = 256): Promise<Blob> {
   const url = URL.createObjectURL(archivo);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -41,27 +44,19 @@ export async function prepararFotoPerfil(archivo: File, lado = 512): Promise<str
       i.src = url;
     });
     const corte = Math.min(img.naturalWidth, img.naturalHeight);
-    const salida = Math.min(lado, corte);
+    if (!corte) throw new Error("No se pudo leer la imagen.");
     const canvas = document.createElement("canvas");
-    canvas.width = salida;
-    canvas.height = salida;
+    canvas.width = lado;
+    canvas.height = lado;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("No se pudo preparar la imagen.");
     // Fondo blanco: un PNG transparente pasado a JPEG quedaría con negro.
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, salida, salida);
-    ctx.drawImage(
-      img,
-      (img.naturalWidth - corte) / 2,
-      (img.naturalHeight - corte) / 2,
-      corte,
-      corte,
-      0,
-      0,
-      salida,
-      salida
+    ctx.fillRect(0, 0, lado, lado);
+    ctx.drawImage(img, (img.naturalWidth - corte) / 2, (img.naturalHeight - corte) / 2, corte, corte, 0, 0, lado, lado);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("No se pudo preparar la imagen."))), "image/jpeg", 0.86)
     );
-    return canvas.toDataURL("image/jpeg", 0.85);
   } finally {
     URL.revokeObjectURL(url);
   }

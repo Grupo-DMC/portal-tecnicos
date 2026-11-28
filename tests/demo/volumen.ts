@@ -234,6 +234,9 @@ export async function sembrarVolumen(pool: sql.ConnectionPool): Promise<void> {
     INSERT INTO ${T.usuario} (email, password_hash, rol_id, ultimo_acceso_en) SELECT 'secretaria@example.com', N'${hash}', id, DATEADD(hour, -3, SYSDATETIME()) FROM ${T.rol} WHERE nombre = N'Secretaria';
     INSERT INTO ${T.usuario} (email, password_hash, rol_id, activo, motivo_inactivo, ultimo_acceso_en) SELECT 'postventa@example.com', N'${hash}', id, 0, N'Renunció', DATEADD(day, -16, SYSDATETIME()) FROM ${T.rol} WHERE nombre = N'Post-Venta';
     INSERT INTO ${T.usuario_rol} (usuario_id, rol) SELECT id, 'COORDINADOR' FROM ${T.usuario} WHERE email IN ('secretaria@example.com', 'postventa@example.com');
+    -- La cuenta de prueba de la demo: administradora, inactiva y con su motivo.
+    INSERT INTO ${T.usuario} (email, password_hash, activo, motivo_inactivo, ultimo_acceso_en) VALUES ('prueba-core@example.com', N'${hash}', 0, N'Cuenta de prueba funcional DMC_Core', DATEADD(day, -1, SYSDATETIME()));
+    INSERT INTO ${T.usuario_rol} (usuario_id, rol) SELECT id, 'ADMIN' FROM ${T.usuario} WHERE email = 'prueba-core@example.com';
     INSERT INTO ${T.solicitud_password} (email, usuario_id, mensaje, estado, creado_en) SELECT email, id, N'Olvidé mi contraseña', 'PENDIENTE', DATEADD(minute, -40, SYSDATETIME()) FROM ${T.usuario} WHERE email = 'rdiaz@example.com';
     INSERT INTO ${T.solicitud_password} (email, usuario_id, estado, atendido_en, creado_en) SELECT email, id, 'ATENDIDA', DATEADD(day, -3, SYSDATETIME()), DATEADD(day, -3, SYSDATETIME()) FROM ${T.usuario} WHERE email = 'mzambrano@example.com';
   `);

@@ -7,6 +7,7 @@ import type { BorradorChecklist, ResumenChecklist } from "@/lib/contratos/checkl
 import { guardarChecklist } from "@/lib/data/catalogos-guardado";
 import {
   listarCargos,
+  listarEstadosProblema,
   listarGestionProblemas,
   listarInternos,
   listarMotivos,
@@ -16,6 +17,11 @@ import {
   listarTrabajos,
 } from "@/lib/data/catalogos-lectura";
 import { T } from "@/lib/db/esquema";
+import { leerSeccionesObligatorias } from "@/lib/data/secciones-acta";
+import type { SeccionesObligatorias } from "@/lib/contratos/secciones-acta";
+
+/** Lo que guarda la plantilla: las listas y, desde el Checklist nuevo, las secciones obligatorias del acta. */
+type DatosPlantilla = BorradorChecklist & { seccionesObligatorias?: SeccionesObligatorias };
 
 // Las listas del checklist: la plantilla propia, la foto del checklist a la
 // que vuelve el botón Reiniciar.
@@ -42,6 +48,8 @@ export async function guardarPlantilla(nombre: string, usuarioId: number | null)
     seccionesMotivo,
     seccionesTrabajo,
     seccionesProblema,
+    estadosProblema,
+    seccionesObligatorias,
   ] = await Promise.all([
       listarMotivos(),
       listarProblemas(),
@@ -53,8 +61,11 @@ export async function guardarPlantilla(nombre: string, usuarioId: number | null)
       listarSecciones("MOTIVO"),
       listarSecciones("TRABAJO"),
       listarSecciones("PROBLEMA"),
+      listarEstadosProblema(),
+      leerSeccionesObligatorias(),
     ]);
-  const payload: BorradorChecklist = {
+  const payload: DatosPlantilla = {
+    seccionesObligatorias,
     seccionesMotivo: seccionesMotivo.map((s) => s.nombre),
     seccionesTrabajo: seccionesTrabajo.map((s) => s.nombre),
     seccionesProblema: seccionesProblema.map((s) => s.nombre),
@@ -73,6 +84,7 @@ export async function guardarPlantilla(nombre: string, usuarioId: number | null)
         id: null,
         etiqueta: o.etiqueta,
         permiteCantidad: o.permiteCantidad,
+        grupo: o.grupo ?? null,
       })),
     })),
     trabajos: trabajos.map((t) => ({
@@ -91,6 +103,7 @@ export async function guardarPlantilla(nombre: string, usuarioId: number | null)
     pendientes: pendientes.map((x) => ({ id: null, nombre: x.nombre })),
     cargos: cargos.map((x) => ({ id: null, nombre: x.nombre })),
     gestionProblemas: gestionProblemas.map((x) => ({ id: null, nombre: x.nombre })),
+    estadosProblema: estadosProblema.filter((e) => e.activo).map((x) => ({ id: null, nombre: x.nombre })),
   };
 
   await ejecutar(
@@ -118,7 +131,7 @@ interface FilaPlantilla {
   actualizado_en: string;
 }
 
-async function leerPlantilla(nombre: string): Promise<{ fila: FilaPlantilla; datos: BorradorChecklist } | null> {
+async function leerPlantilla(nombre: string): Promise<{ fila: FilaPlantilla; datos: DatosPlantilla } | null> {
   const [fila] = await consultaCon<FilaPlantilla>(
     `SELECT id, nombre, payload,
             CONVERT(varchar(19), creado_en, 126)      AS creado_en,
@@ -129,7 +142,7 @@ async function leerPlantilla(nombre: string): Promise<{ fila: FilaPlantilla; dat
   if (!fila) return null;
 
   try {
-    const datos = JSON.parse(fila.payload) as BorradorChecklist;
+    const datos = JSON.parse(fila.payload) as DatosPlantilla;
     return {
       fila,
       datos: {
@@ -146,6 +159,8 @@ async function leerPlantilla(nombre: string): Promise<{ fila: FilaPlantilla; dat
         pendientes: datos.pendientes,
         cargos: datos.cargos,
         gestionProblemas: datos.gestionProblemas,
+        estadosProblema: datos.estadosProblema,
+        seccionesObligatorias: datos.seccionesObligatorias,
       },
     };
   } catch {
@@ -170,6 +185,7 @@ export async function getPlantilla(nombre: string): Promise<ChecklistPlantilla |
     pendientes: leida.datos.pendientes?.length ?? 0,
     cargos: leida.datos.cargos?.length ?? 0,
     gestionProblemas: leida.datos.gestionProblemas?.length ?? 0,
+    datos: leida.datos,
   };
 }
 
@@ -223,7 +239,12 @@ export async function aplicarPlantilla(nombre: string): Promise<ResumenChecklist
       grupoLabel: p.grupoLabel,
       seccion: p.seccion ?? null,
       // Los hijos van siempre con id null: guardarHijos reactiva por etiqueta.
-      opciones: p.opciones.map((o) => ({ id: null, etiqueta: o.etiqueta, permiteCantidad: o.permiteCantidad })),
+      opciones: p.opciones.map((o) => ({
+        id: null,
+        etiqueta: o.etiqueta,
+        permiteCantidad: o.permiteCantidad,
+        grupo: o.grupo ?? null,
+      })),
     })),
     trabajos: leida.datos.trabajos.map((t) => ({
       id: idPorNombre(trabajos, t.nombre),

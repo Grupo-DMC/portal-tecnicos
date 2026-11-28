@@ -239,6 +239,17 @@ export function EsqueletoListaMaestro({ etiqueta, pestanas = 5, avatar = true }:
   );
 }
 
+/** Sucursales: dos botones, cuatro indicadores y la tabla sin pestañas ni avatar. */
+export function EsqueletoSucursales() {
+  return (
+    <Esqueleto etiqueta="Sucursales">
+      <SkTop botones={2} />
+      <SkKpis n={4} />
+      <SkListado pestanas={0} filas={10} columnas={[22, 26, 14, 8, 18, 8]} />
+    </Esqueleto>
+  );
+}
+
 export function EsqueletoFicha({ etiqueta, tipo }: { etiqueta: string; tipo: "cliente" | "sucursal" | "mall" }) {
   return (
     <Esqueleto etiqueta={etiqueta}>
@@ -319,143 +330,52 @@ export function EsqueletoChecklist() {
 }
 
 export function EsqueletoCuenta() {
+  // La misma grilla que Mi cuenta (.mc-hero, .mc-grid, .mc-card): al cargar no salta nada.
+  const campo = (w: number | string = "100%") => (
+    <span style={{ display: "grid", gap: 8 }}>
+      <Sk w={70} h={11} />
+      <Sk w={w} h={42} r={10} />
+    </span>
+  );
   return (
     <Esqueleto etiqueta="Mi cuenta">
-      <SkTop botones={0} />
-      <section className="sk-tarjeta" style={{ padding: 24, ...fila(20) }}>
-        <Sk w={112} h={112} r={28} />
-        <div style={{ display: "grid", gap: 10, flex: 1 }}>
-          <Sk w={220} h={30} r={8} />
-          <Sk w={200} h={13} />
-          <Sk w={110} h={32} r={10} />
-        </div>
-        <Sk w={200} h={150} r={14} />
-      </section>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px,100%),1fr))", gap: 18 }}>
-        {[0, 1].map((i) => (
-          <section key={i} className="sk-tarjeta" style={{ padding: 22, display: "grid", gap: 14 }}>
-            <Sk w="30%" h={18} r={6} />
-            {[0, 1, 2].map((j) => (
-              <span key={j} style={{ display: "grid", gap: 8 }}>
-                <Sk w={90} h={11} />
-                <Sk h={42} r={10} />
+      <section className="view mc">
+        <SkTop botones={0} sub={false} />
+        <section className="mc-hero">
+          <Sk w={112} h={112} r={28} />
+          <div className="mc-id" style={{ gap: 10 }}>
+            <Sk w={220} h={30} r={8} />
+            <Sk w={200} h={13} />
+            <Sk w={110} h={34} r={10} />
+          </div>
+          <Sk w={200} h={150} r={14} style={{ alignSelf: "end" }} />
+        </section>
+        <div className="mc-grid">
+          {[0, 1].map((i) => (
+            <section key={i} className="pv-card mc-card" style={{ gap: 14 }}>
+              <Sk w="30%" h={18} r={6} />
+              {campo()}
+              <span style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                {campo()}
+                {campo()}
+              </span>
+              <Sk w={150} h={40} r={10} style={{ justifySelf: "end" }} />
+            </section>
+          ))}
+          <section className="pv-card mc-card mc-wide" style={{ gap: 14 }}>
+            <Sk w="35%" h={18} r={6} />
+            {[0, 1].map((i) => (
+              <span key={i} style={{ display: "flex", gap: 14, alignItems: "center" }}>
+                <Sk w={40} h={40} r={12} />
+                <span style={{ display: "grid", gap: 6, flex: 1 }}>
+                  <Sk w={140} h={13} />
+                  <Sk w={200} h={11} />
+                </span>
               </span>
             ))}
-            <Sk w={150} h={40} r={10} style={{ justifySelf: "end" }} />
           </section>
-        ))}
-      </div>
+        </div>
+      </section>
     </Esqueleto>
-  );
-}
-
-/* ---------- Panel de técnico ---------- */
-/** La barra de arriba del celular, mientras carga la pantalla (cada página arma la suya). */
-export function MarcoTecnico({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="dmc dmc-caja">
-      <div className="tp">
-        <div className="tp-top">
-          <div className="tp-top-in">
-            <span className="tp-brand">
-              <Sk w={56} h={24} r={6} />
-              <Sk w={70} h={14} />
-            </span>
-          </div>
-        </div>
-        <div className="tp-contenido">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function SkVisitaTecnico() {
-  return (
-    <div className="sk-tarjeta" style={{ display: "grid", gridTemplateColumns: "62px minmax(0,1fr)", overflow: "hidden" }}>
-      <span style={{ display: "grid", placeItems: "center", background: "var(--canvas)", padding: 10 }}>
-        <Sk w={42} h={16} />
-      </span>
-      <span style={{ display: "grid", gap: 8, padding: 14 }}>
-        <Sk w={150} h={18} r={999} />
-        <Sk w="80%" h={15} />
-        <Sk w="60%" h={11} />
-        <Sk w="70%" h={11} />
-      </span>
-    </div>
-  );
-}
-
-export function EsqueletoTecnicoInicio() {
-  return (
-    <div className="tp-main" role="status" aria-busy="true" aria-label="Inicio">
-      <div style={{ display: "grid", gap: 10 }}>
-        <Sk w={120} h={34} r={8} />
-        <Sk w={160} h={34} r={8} />
-        <Sk w={190} h={13} />
-        <Sk w="85%" h={12} />
-      </div>
-      <Sk h={76} r={16} />
-      <Sk h={230} r={20} style={{ background: "#2a0a36", opacity: 0.18 }} />
-      <Sk w={150} h={20} r={6} />
-      {[0, 1, 2].map((i) => (
-        <SkVisitaTecnico key={i} />
-      ))}
-    </div>
-  );
-}
-
-export function EsqueletoTecnicoVisitas() {
-  return (
-    <div className="tp-main" role="status" aria-busy="true" aria-label="Mis visitas">
-      <Sk w={170} h={30} r={8} />
-      <Sk h={44} r={12} />
-      {[0, 1, 2, 3, 4].map((i) => (
-        <SkVisitaTecnico key={i} />
-      ))}
-    </div>
-  );
-}
-
-export function EsqueletoTecnicoVisita() {
-  return (
-    <div className="tp-main" role="status" aria-busy="true" aria-label="Visita">
-      <div style={{ display: "grid", gap: 10 }}>
-        <Sk w={160} h={14} />
-        <Sk w="75%" h={30} r={8} />
-        <Sk w="40%" h={13} />
-      </div>
-      <Sk h={58} r={16} />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <Sk h={50} r={16} />
-        <Sk h={50} r={16} />
-      </div>
-      <Sk h={90} r={16} />
-      <Sk h={58} r={16} />
-      <Sk h={58} r={18} />
-    </div>
-  );
-}
-
-export function EsqueletoFormulario() {
-  return (
-    <div className="tp-main" role="status" aria-busy="true" aria-label="Formulario del acta">
-      <div style={{ display: "grid", gap: 10 }}>
-        <Sk w={180} h={14} />
-        <Sk w="70%" h={28} r={8} />
-        <Sk w="55%" h={13} />
-        <Sk h={6} r={999} />
-      </div>
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className="sk-tarjeta" style={{ ...fila(14), padding: 16 }}>
-          <Sk w={36} h={36} r={10} />
-          <span style={{ display: "grid", gap: 7, flex: 1 }}>
-            <Sk w="65%" h={15} />
-            <Sk w={80} h={10} />
-          </span>
-          <Sk w={70} h={22} r={999} />
-        </div>
-      ))}
-      <Sk h={56} r={16} />
-    </div>
   );
 }

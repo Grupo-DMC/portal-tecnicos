@@ -145,7 +145,8 @@ test("Nueva visita: igual a la demo, valida en línea y programa la visita", asy
     await expect(panel.locator("#nvSuc option:checked")).toHaveText("Cliente E2E, Tienda E2E Plaza");
     await panel.locator("#nvByMall").uncheck();
     await expect(panel.locator("#nvClienteLbl")).toHaveText("Cliente");
-    await expect(panel.locator("#nvSuc option:checked")).toHaveText("Cliente E2E, Tienda E2E Centro");
+    // Por cliente, la sucursal va con su nombre corto; por mall (mezcla clientes), con el cliente delante.
+    await expect(panel.locator("#nvSuc option:checked")).toHaveText("Tienda E2E Centro");
   });
 
   await test.step("«Con margen»: la fecha límite parte igual y no puede quedar antes", async () => {

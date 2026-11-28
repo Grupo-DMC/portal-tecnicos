@@ -76,6 +76,7 @@ interface FilaOpcion {
   id: number;
   problema_id: number;
   etiqueta: string;
+  grupo: string | null;
   orden: number;
   permite_cantidad: boolean;
   activo: boolean;
@@ -91,7 +92,7 @@ export async function listarProblemas(): Promise<CatalogoProblema[]> {
         WHERE p.activo = 1 ORDER BY p.orden, p.id`
     ),
     consulta<FilaOpcion>(
-      `SELECT id, problema_id, etiqueta, orden, permite_cantidad, activo
+      `SELECT id, problema_id, etiqueta, grupo, orden, permite_cantidad, activo
          FROM ${T.catalogo_problema_opcion} WHERE activo = 1 ORDER BY orden, id`
     ),
   ]);
@@ -111,6 +112,7 @@ export async function listarProblemas(): Promise<CatalogoProblema[]> {
         id: num(o.id),
         problemaId: num(o.problema_id),
         etiqueta: o.etiqueta,
+        grupo: o.grupo?.trim() || null,
         orden: o.orden,
         permiteCantidad: Boolean(o.permite_cantidad),
         activo: Boolean(o.activo),

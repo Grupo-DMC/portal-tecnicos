@@ -44,6 +44,8 @@ export interface Contacto {
   motivoInactivo?: string | null;
   /** La última baja: por qué, quién y cuándo. Null = activo. */
   baja?: Baja | null;
+  /** Recibe las actas por correo (migración 047). */
+  recibeActas?: boolean;
   cargos: CargoContacto[];
 }
 

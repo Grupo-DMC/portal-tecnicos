@@ -11,9 +11,9 @@ import {
   tiposPara,
 } from "@/lib/notificaciones";
 import { armarCorreoAvisos, cuandoCorto, enlaceAbsoluto, type NovedadCorreo } from "@/lib/correo/plantilla-avisos";
-import { MODULOS } from "@/lib/permisos";
+import { TODOS_LOS_PERMISOS } from "@/lib/permisos";
 
-const TODOS = MODULOS.flatMap((m) => m.acciones.map((a) => `${m.clave}.${a.clave}`));
+const TODOS = TODOS_LOS_PERMISOS;
 const ON = AJUSTES_CORREO_POR_DEFECTO;
 
 describe("push por tipo", () => {

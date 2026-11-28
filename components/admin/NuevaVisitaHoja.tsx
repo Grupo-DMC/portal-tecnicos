@@ -17,6 +17,7 @@ import AvisoProblemas, { useAvisoProblemas } from "@/components/admin/AvisoProbl
 import AvisoAgenda, { useConflictosAgenda } from "@/components/admin/AvisoAgenda";
 import { crearVisitaAction } from "@/app/actions/admin";
 import { useReferencias } from "@/lib/ui/referencias";
+import { useMotivosAlDia } from "@/lib/ui/motivos-al-dia";
 import { usePersonasLocal } from "@/lib/ui/personas-local";
 import { useAdjuntosPendientes, ADJUNTOS_MAX } from "@/lib/ui/adjuntos";
 import { agruparPorSeccion } from "@/lib/ui/secciones";
@@ -24,8 +25,10 @@ import { cargoVigente } from "@/lib/ui/cargos";
 import { fmtRut, rutDvCorrecto, rutLimpio } from "@/lib/ui/formato";
 import { dmyAIso, fechaCL, hoyISO, isoADmy } from "@/lib/ui/fecha";
 import { plural } from "@/lib/ui/plural";
+import { sinCliente } from "@/components/admin/clientes/comun";
 import type { CatalogoMotivo } from "@/lib/types";
 import type { OrigenProblema } from "@/components/admin/VisitaDialogos";
+import { normalizar } from "@/lib/ui/normalizar";
 
 /** Lo que llega ya escrito cuando se agenda desde una sucursal o un problema. */
 export interface PrecargaVisita {
@@ -64,7 +67,7 @@ function telSinPrefijo(v: string | null | undefined): string {
   return telFmt(d.length === 11 && d.startsWith("56") ? d.slice(2) : d);
 }
 
-const sinTilde = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const sinTilde = normalizar;
 
 /** El motivo del checklist que mejor calza con un nombre de la demo («Visita de calibración»…). */
 function motivoParecido(motivos: CatalogoMotivo[], nombre: string, raiz: string): string | undefined {
@@ -98,21 +101,35 @@ function Msg({ id, texto }: { id: string; texto?: string }) {
 
 /* ---------- Motivos: el motivoPicker de la demo ---------- */
 
-interface GrupoMotivos {
+export interface GrupoMotivos {
   grupo: string;
   items: { codigo: string; nombre: string }[];
 }
 
-function SelectorMotivos({
+/** Los motivos activos en sus grupos plegables (como los arma Nueva visita). */
+export function gruposDeMotivos(motivos: CatalogoMotivo[]): GrupoMotivos[] {
+  const gs = agruparPorSeccion(motivos.filter((m) => m.activo !== false).sort((a, b) => a.orden - b.orden));
+  return gs.map((g) => ({
+    grupo: g.nombre ?? (gs.length > 1 ? "Otros motivos" : "Motivos"),
+    items: g.items.map((m) => ({ codigo: m.codigo, nombre: m.nombre })),
+  }));
+}
+
+export function SelectorMotivos({
   grupos,
   marcados,
   onCambio,
   onAviso,
+  id = "nvMot",
+  rotuloId,
 }: {
   grupos: GrupoMotivos[];
   marcados: string[];
   onCambio: (codigos: string[]) => void;
   onAviso: (texto: string) => void;
+  id?: string;
+  /** Id del rótulo del grupo (role="group" + aria-labelledby). */
+  rotuloId?: string;
 }) {
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set(grupos[0] ? [grupos[0].grupo] : []));
   const nombre = (c: string) => grupos.flatMap((g) => g.items).find((i) => i.codigo === c)?.nombre ?? c;
@@ -129,7 +146,7 @@ function SelectorMotivos({
   }
 
   return (
-    <div className="mot" id="nvMot">
+    <div className="mot" id={id} role={rotuloId ? "group" : undefined} aria-labelledby={rotuloId}>
       {grupos.map((g) => {
         const n = g.items.filter((i) => marcados.includes(i.codigo)).length;
         const abierto = abiertos.has(g.grupo) || n > 0;
@@ -192,9 +209,11 @@ export default function NuevaVisitaHoja({
   const malls = useMemo(() => ref.malls.filter((m) => m.activo), [ref.malls]);
   const sucursales = useMemo(() => ref.sucursales.filter((s) => s.activo), [ref.sucursales]);
   const tecnicos = useMemo(() => ref.tecnicos.filter((t) => t.activo), [ref.tecnicos]);
+  // El Checklist guardado, al día aunque lo hayan cambiado con este panel abierto.
+  const motivosAlDia = useMotivosAlDia();
   const motivosActivos = useMemo(
-    () => ref.motivos.filter((m) => m.activo !== false).sort((a, b) => a.orden - b.orden),
-    [ref.motivos]
+    () => motivosAlDia.filter((m) => m.activo !== false).sort((a, b) => a.orden - b.orden),
+    [motivosAlDia]
   );
   const grupos = useMemo<GrupoMotivos[]>(() => {
     const gs = agruparPorSeccion(motivosActivos);
@@ -204,6 +223,16 @@ export default function NuevaVisitaHoja({
     }));
   }, [motivosActivos]);
   const nombreCliente = (id: number) => ref.clientes.find((c) => c.id === id)?.nombreFantasia ?? "";
+  /**
+   * El nombre corto de la sucursal, sin repetir el cliente («Arauco Maipú»).
+   * Elegida por mall, la lista mezcla clientes: ahí va «Cliente, Sucursal».
+   */
+  const nombreSucursal = (s: { clienteId: number; nombre: string } | undefined) => {
+    if (!s) return "";
+    const fant = nombreCliente(s.clienteId);
+    const corto = sinCliente(s.nombre, fant).replace(/ · /g, ", ");
+    return porMall ? `${fant}, ${corto}` : corto;
+  };
 
   const sucInicial = precarga ? ref.sucursales.find((s) => s.id === precarga.sucursalId) : undefined;
   const clienteInicial = String(sucInicial?.clienteId ?? clientes[0]?.id ?? "");
@@ -222,6 +251,7 @@ export default function NuevaVisitaHoja({
   const [sucursalId, setSucursalId] = useState(() =>
     sucInicial ? String(sucInicial.id) : String(sucursales.find((s) => String(s.clienteId) === clienteInicial)?.id ?? "")
   );
+  const sucElegida = ref.sucursales.find((s) => String(s.id) === sucursalId);
   const [tecnicoId, setTecnicoId] = useState(tecInicial);
   const [ayudanteId, setAyudanteId] = useState("");
   const [motivos, setMotivos] = useState<string[]>(() =>
@@ -465,6 +495,7 @@ export default function NuevaVisitaHoja({
                   <select
                     className="input"
                     id="nvSuc"
+                    title={nombreSucursal(sucElegida)}
                     value={sucursalId}
                     aria-invalid={errores.suc ? true : undefined}
                     aria-describedby="nvSucMsg"
@@ -472,7 +503,7 @@ export default function NuevaVisitaHoja({
                   >
                     {listaSuc.map((s) => (
                       <option key={s.id} value={String(s.id)}>
-                        {`${nombreCliente(s.clienteId)}, ${s.nombre}`}
+                        {nombreSucursal(s)}
                       </option>
                     ))}
                   </select>

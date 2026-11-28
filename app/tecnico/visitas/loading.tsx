@@ -1,9 +1,5 @@
-import { EsqueletoTecnicoVisitas, MarcoTecnico } from "@/components/ui/esqueletos";
+import { SkVisitas } from "@/components/tecnico/esqueletos";
 
 export default function Loading() {
-  return (
-    <MarcoTecnico>
-      <EsqueletoTecnicoVisitas />
-    </MarcoTecnico>
-  );
+  return <SkVisitas />;
 }

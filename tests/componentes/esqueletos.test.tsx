@@ -33,9 +33,10 @@ describe("siluetas de carga", () => {
       "admin/cuenta/loading.tsx",
       "tecnico/loading.tsx",
       "tecnico/visitas/loading.tsx",
-      "tecnico/visitas/[folio]/loading.tsx",
-      "tecnico/visitas/[folio]/formulario/loading.tsx",
-      "tecnico/perfil/loading.tsx",
+      "tecnico/cuenta/loading.tsx",
+      "tecnico/visita/[folio]/loading.tsx",
+      "tecnico/visita/[folio]/acta/loading.tsx",
+      "tecnico/visita/[folio]/corregir/loading.tsx",
     ])
       expect(rutas).toContain(r);
   });

@@ -17,6 +17,8 @@ import {
   listarPendientes,
 } from "@/lib/data/catalogos-lectura";
 import { T } from "@/lib/db/esquema";
+import { guardarSeccionesEn } from "@/lib/data/secciones-acta";
+import type { SeccionesObligatorias } from "@/lib/contratos/secciones-acta";
 
 // Las listas del checklist: el guardado en bloque. Dos reglas que valen para
 // todo este archivo:
@@ -45,6 +47,46 @@ export async function guardarChecklist(borrador: BorradorChecklist): Promise<Res
   // los trabajos viejos es peor que el checklist de antes.
   return enTransaccion((ej) => guardarChecklistEn(ej, borrador));
 }
+
+/**
+ * El guardado del Checklist (PUT /api/checklist): las listas y las secciones
+ * obligatorias del acta en UNA transacción. Antes revisa que no se quite un
+ * estado con problemas encima: esos problemas quedarían en un estado que ya no
+ * se ofrece. Las actas ya cerradas no se tocan: apuntan a cada entrada por su
+ * código, que no cambia.
+ */
+export async function guardarChecklistCompleto(
+  borrador: BorradorChecklist,
+  secciones: SeccionesObligatorias,
+  usuarioId: number
+): Promise<ResumenChecklist> {
+  return enTransaccion(async (ej) => {
+    if (borrador.estadosProblema) {
+      const enUso = await ej.consulta<{ id: number; nombre: string; n: number }>(
+        `SELECT e.id, e.nombre, COUNT(*) AS n
+           FROM ${T.catalogo_problema_estado} e
+           JOIN ${T.problema} p ON p.estado = e.codigo
+          WHERE e.activo = 1
+          GROUP BY e.id, e.nombre`
+      );
+      const ids = new Set(borrador.estadosProblema.map((x) => x.id).filter((x): x is number => x !== null));
+      const nombres = new Set(borrador.estadosProblema.map((x) => x.nombre.trim().toLowerCase()));
+      const quitado = enUso.find((e) => !ids.has(num(e.id)) && !nombres.has(e.nombre.trim().toLowerCase()));
+      if (quitado) {
+        const n = num(quitado.n);
+        throw new ErrorChecklist(
+          `No se puede borrar «${quitado.nombre}»: ${n === 1 ? "1 problema está" : `${n} problemas están`} en ese estado.`
+        );
+      }
+    }
+    const resumen = await guardarChecklistEn(ej, borrador);
+    await guardarSeccionesEn(ej, secciones, usuarioId);
+    return resumen;
+  });
+}
+
+/** Un motivo para no guardar que se le puede decir tal cual al coordinador. */
+export class ErrorChecklist extends Error {}
 
 async function guardarChecklistEn(ej: Ejecutor, borrador: BorradorChecklist): Promise<ResumenChecklist> {
   let desactivados = 0;
@@ -95,7 +137,8 @@ async function guardarChecklistEn(ej: Ejecutor, borrador: BorradorChecklist): Pr
       "catalogo_problema_opcion",
       "problema_id",
       id,
-      p.opciones
+      p.opciones,
+      true
     );
   }
   desactivados += await desactivarSobrantes(ej, T.catalogo_problema, vivosProblema);
@@ -432,11 +475,10 @@ async function guardarHijos(
   columnaPadre: "problema_id" | "trabajo_id",
   padreId: number,
   items: ItemBorrador[],
-  /** Solo subtrabajos: guarda también el grupo adicional de cada uno. */
+  /** Guarda también el grupo adicional de cada uno (subtrabajos: migración 031; subdetalles: 048). */
   conGrupo = false
 ): Promise<number> {
   const tabla = T[objeto];
-  // La columna `grupo` solo existe en la tabla de subtrabajos (migración 031).
   const setGrupo = conGrupo ? ", grupo = @grupo" : "";
   const colGrupo = conGrupo ? ", grupo" : "";
   const valGrupo = conGrupo ? ", @grupo" : "";

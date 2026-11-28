@@ -69,7 +69,8 @@ async function iniciarVisitaEn(
     if (num(visita.tecnico_id) !== ctx.tecnicoId && numONull(visita.tecnico_ayudante_id) !== ctx.tecnicoId) {
       return { error: "No encontramos esa visita entre las tuyas." };
     }
-    if (visita.estado !== "PROGRAMADA" && visita.estado !== "EN_CURSO") {
+    // PENDIENTE = el técnico avisó que no se pudo realizar: la puede volver a iniciar.
+    if (visita.estado !== "PROGRAMADA" && visita.estado !== "EN_CURSO" && visita.estado !== "PENDIENTE") {
       return { error: "Esta visita ya está cerrada." };
     }
 
@@ -80,7 +81,7 @@ async function iniciarVisitaEn(
       await traspasarTomadaEn(ej, id, ctx);
     }
 
-    if (visita.estado === "PROGRAMADA") {
+    if (visita.estado === "PROGRAMADA" || visita.estado === "PENDIENTE") {
       // tg_visita_cambio deja la fila EN_CURSO con el técnico asignado: se le
       // pone el que de verdad la inició, que puede ser el ayudante.
       await ej.ejecutar(
@@ -221,6 +222,11 @@ export async function cambiarEstadoVisita(input: {
     }
 
     await marcarEstado(id, input.estado, input.motivo, input.origen, input.usuarioId ?? null, ej);
+    // «No se pudo realizar» con la visita ya iniciada: el inicio se borra, como si
+    // no hubiera empezado. Si el técnico la vuelve a iniciar, la hora es la nueva.
+    if (input.estado === "PENDIENTE" && visita.estado === "EN_CURSO") {
+      await ej.ejecutar(`DELETE FROM ${T.visita_ejecucion} WHERE visita_id = @id AND hora_termino IS NULL`, [["id", sql.BigInt, id]]);
+    }
     // Cancelada en la tienda, ya no va a resolver nada: lo que esperaba por ella vuelve a abierto.
     if (input.estado === "CANCELADA") await soltarAgendadosEn(ej, id, input.folio, input.usuarioId ?? null);
     return true;

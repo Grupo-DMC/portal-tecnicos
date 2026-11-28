@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { CapaFlotante, useCerrarFlotante, useFlotante } from "@/components/ui/Flotante";
 
 export type AccionMenu = {
   clave: string;
@@ -35,21 +36,18 @@ export default function MenuAcciones({
   const raiz = useRef<HTMLDivElement>(null);
   const id = useId();
 
-  useEffect(() => {
-    if (!abierto) return;
-    const fuera = (e: PointerEvent) => {
-      if (raiz.current && !raiz.current.contains(e.target as Node)) setAbierto(false);
-    };
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAbierto(false);
-    };
-    document.addEventListener("pointerdown", fuera);
-    document.addEventListener("keydown", tecla);
-    return () => {
-      document.removeEventListener("pointerdown", fuera);
-      document.removeEventListener("keydown", tecla);
-    };
-  }, [abierto]);
+  const disparador = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const estilo = useFlotante(abierto, disparador, menu, { placement: "bottom-end", anchoMaximo: 360 });
+  // Esc y clic afuera cierran; Esc devuelve el foco al botón.
+  useCerrarFlotante(
+    abierto,
+    (porTecla) => {
+      setAbierto(false);
+      if (porTecla) disparador.current?.focus();
+    },
+    [raiz, menu]
+  );
 
   if (acciones.length === 0) return null;
   if (acciones.length === 1) return <Item accion={acciones[0]} suelto />;
@@ -57,6 +55,7 @@ export default function MenuAcciones({
   return (
     <div ref={raiz} className="relative">
       <button
+        ref={disparador}
         type="button"
         className="btn btn-secondary min-h-10 px-3.5"
         aria-haspopup="menu"
@@ -80,15 +79,19 @@ export default function MenuAcciones({
         </svg>
       </button>
       {abierto ? (
+        <CapaFlotante>
         <div
+          ref={menu}
           id={id}
           role="menu"
-          className="absolute right-0 top-[calc(100%+4px)] z-30 min-w-[260px] bg-[var(--color-bg)] border border-[var(--color-line)] rounded-[14px] shadow-[0_8px_24px_rgba(31,28,33,.14)] animate-up-dlg"
+          style={estilo}
+          className="min-w-[min(260px,calc(100vw-24px))] overflow-y-auto bg-[var(--color-bg)] border border-[var(--color-line)] rounded-[14px] shadow-[0_8px_24px_rgba(31,28,33,.14)] animate-up-dlg"
         >
           {acciones.map((a) => (
             <Item key={a.clave} accion={a} onElegir={() => setAbierto(false)} />
           ))}
         </div>
+        </CapaFlotante>
       ) : null}
     </div>
   );

@@ -227,12 +227,15 @@ export async function problemasPorResolver(visitaId: number): Promise<ProblemaSi
     estado_nombre: string;
     creado_en: string;
     folio: string;
+    tecnico: string | null;
   }>(
     `SELECT p.id, ISNULL(cp.nombre, p.tipo_codigo) AS tipo, p.descripcion, p.estado,
-            ISNULL(ce.nombre, p.estado) AS estado_nombre, ${F_TS("p.creado_en")} AS creado_en, v.folio
+            ISNULL(ce.nombre, p.estado) AS estado_nombre, ${F_TS("p.creado_en")} AS creado_en, v.folio,
+            CONCAT(t.nombres, N' ', t.apellido_paterno) AS tecnico
        FROM ${T.problema_visita_resolucion} r
        JOIN ${T.problema} p ON p.id = r.problema_id
        JOIN ${T.visita}   v ON v.id = p.visita_id
+       LEFT JOIN ${T.tecnico} t ON t.id = v.tecnico_id
        LEFT JOIN ${T.catalogo_problema} cp ON cp.codigo = p.tipo_codigo
        LEFT JOIN ${T.catalogo_problema_estado} ce ON ce.codigo = p.estado
       WHERE r.visita_id = @visita AND r.resultado IS NULL AND p.estado <> '${ESTADO_PROBLEMA_CIERRE}'
@@ -248,6 +251,7 @@ export async function problemasPorResolver(visitaId: number): Promise<ProblemaSi
     creadoEn: f.creado_en,
     folio: f.folio,
     agendadoEn: null,
+    levantadoPor: f.tecnico?.trim() || null,
   }));
 }
 

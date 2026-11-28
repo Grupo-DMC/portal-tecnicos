@@ -24,6 +24,7 @@ interface FilaContacto {
   telefono: string | null;
   activo: boolean;
   motivo_inactivo: string | null;
+  recibe_actas: boolean;
   baja_por: string | null;
   baja_en: string | null;
 }
@@ -43,7 +44,7 @@ export async function listarContactos(filtro: { ids?: number[] } = {}): Promise<
   const baja = columnasDeBaja("contacto", "ct");
   const [contactos, cargos] = await Promise.all([
     consultaCon<FilaContacto>(
-      `SELECT id, nombre, email, telefono, activo, motivo_inactivo, ${baja.columnas}
+      `SELECT id, nombre, email, telefono, activo, motivo_inactivo, recibe_actas, ${baja.columnas}
          FROM ${T.contacto} ct
          ${baja.apply}
         ${filtro.ids ? `WHERE id IN ${subIds("ids")}` : ""}
@@ -76,6 +77,7 @@ export async function listarContactos(filtro: { ids?: number[] } = {}): Promise<
     telefono: c.telefono,
     activo: Boolean(c.activo),
     motivoInactivo: c.motivo_inactivo,
+    recibeActas: Boolean(c.recibe_actas),
     baja: bajaDeFila(c),
     cargos: porContacto.get(num(c.id)) ?? [],
   }));
@@ -168,6 +170,8 @@ export interface DatosContacto {
   activo: boolean;
   /** Obligatorio cuando `activo` es false. */
   motivoInactivo?: string | null;
+  /** Recibe las actas por correo (migración 047). Sin valor: al crear, no; al editar, se deja como estaba. */
+  recibeActas?: boolean;
   cargos: Omit<CargoContacto, "id">[];
 }
 
@@ -206,6 +210,7 @@ export async function guardarContacto(id: number | null, d: DatosContacto, actor
       ["telefono", sql.VarChar(30), d.telefono],
       ["activo", sql.Bit, d.activo],
       ["motivo", sql.NVarChar(400), motivo],
+      ["actas", sql.Bit, d.recibeActas ?? null],
     ];
     const antes = id === null ? null : await estadoActual(ej, "contacto", id);
     let contactoId: number;
@@ -213,9 +218,9 @@ export async function guardarContacto(id: number | null, d: DatosContacto, actor
       // Se recoge el id en una tabla de paso: OUTPUT sin INTO falla en tablas con triggers.
       const [fila] = await ej.consulta<{ id: number }>(
         `DECLARE @nuevo TABLE (id bigint);
-         INSERT INTO ${T.contacto} (nombre, email, telefono, activo, motivo_inactivo)
+         INSERT INTO ${T.contacto} (nombre, email, telefono, activo, motivo_inactivo, recibe_actas)
          OUTPUT INSERTED.id INTO @nuevo
-         VALUES (@nombre, @email, @telefono, @activo, @motivo);
+         VALUES (@nombre, @email, @telefono, @activo, @motivo, ISNULL(@actas, 0));
          SELECT id FROM @nuevo;`,
         params
       );
@@ -224,7 +229,8 @@ export async function guardarContacto(id: number | null, d: DatosContacto, actor
       contactoId = id;
       const tocadas = await ej.ejecutar(
         `UPDATE ${T.contacto}
-            SET nombre = @nombre, email = @email, telefono = @telefono, activo = @activo, motivo_inactivo = @motivo
+            SET nombre = @nombre, email = @email, telefono = @telefono, activo = @activo, motivo_inactivo = @motivo,
+                recibe_actas = ISNULL(@actas, recibe_actas)
           WHERE id = @id`,
         [...params, ["id", sql.BigInt, id]]
       );

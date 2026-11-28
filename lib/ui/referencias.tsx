@@ -94,3 +94,4 @@ export function trabajoVaConMotivo(trabajo: CatalogoTrabajo, motivoCodigo: strin
 export function nombreTrabajo(trabajos: CatalogoTrabajo[], codigo: string): string {
   return trabajos.find((t) => t.codigo === codigo)?.nombre ?? codigo;
 }
+

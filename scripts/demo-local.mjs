@@ -23,7 +23,7 @@ const entorno = {
     DB_SERVER: env.TEST_DB_SERVER, DB_PORT: env.TEST_DB_PORT ?? "1433", DB_USER: env.TEST_DB_USER, DB_PASSWORD: env.TEST_DB_PASSWORD,
     DB_NAME: "dmc_test_demo0001", DB_SCHEMA: "tecnico", DB_SCHEMA_CLIENTES: "clientes", DB_SCHEMA_SEGURIDAD: "seguridad",
     DB_ENCRYPT: "true", DB_TRUST_SERVER_CERT: "true", SESSION_SECRET: "demo-local-".padEnd(64, "0"),
-    NEXT_DIST_DIR: ".next-demo", NEXT_TELEMETRY_DISABLED: "1", NODE_OPTIONS: "--max-old-space-size=2048",
+    NEXT_DIST_DIR: ".next-demo", NEXT_TELEMETRY_DISABLED: "1", SESIONES_POR_EQUIPO: "1", NODE_OPTIONS: "--max-old-space-size=2048",
 };
 if (!process.argv.includes("--sin-build")) {
   const b = spawnSync("npx", ["next", "build"], { stdio: "inherit", shell: true, env: entorno });

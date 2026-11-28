@@ -39,3 +39,32 @@ export function gruposDeSubtrabajos(
   // El primer grupo va siempre arriba, aunque el orden guardado diga otra cosa.
   return [...grupos.values()].sort((a, b) => (a.clave === "" ? -1 : b.clave === "" ? 1 : 0));
 }
+
+export interface GrupoOpciones<O> {
+  clave: string;
+  titulo: string;
+  opciones: O[];
+}
+
+/**
+ * Lo mismo para cualquier lista de opciones con `grupo` (los subdetalles de un
+ * tipo de problema, migración 048): el primero se titula con `rotulo`.
+ */
+export function gruposDeOpciones<O extends { grupo?: string | null }>(
+  rotulo: string | null | undefined,
+  opciones: O[],
+  tituloPorDefecto = "Detalle"
+): GrupoOpciones<O>[] {
+  const grupos = new Map<string, GrupoOpciones<O>>();
+  for (const o of opciones) {
+    const nombre = o.grupo?.trim() || "";
+    const clave = nombre.toLowerCase();
+    let g = grupos.get(clave);
+    if (!g) {
+      g = { clave, titulo: nombre || rotulo?.trim() || tituloPorDefecto, opciones: [] };
+      grupos.set(clave, g);
+    }
+    g.opciones.push(o);
+  }
+  return [...grupos.values()].sort((a, b) => (a.clave === "" ? -1 : b.clave === "" ? 1 : 0));
+}

@@ -31,6 +31,11 @@ export interface TipoNotificacion {
   defecto: NivelAviso;
   /** Cómo llega por correo mientras el usuario no lo cambie. Sin valor: nunca. */
   correo?: ModoCorreo;
+  /**
+   * No tiene regla propia en «Qué quiero ver»: sigue el nivel de este otro tipo.
+   * La demo (NT_RULES) junta las gestiones en «Marca la gestión de un problema».
+   */
+  sigue?: string;
 }
 
 /**
@@ -76,7 +81,7 @@ export const GRUPOS_NOTIFICACION: GrupoNotificacion[] = [
     tipos: [
       { clave: "problema.alta", label: "Registra problemas nuevos en una visita", permiso: "problemas.ver", defecto: "MOSTRAR", correo: "RESUMEN" },
       { clave: "problema.cambio", label: "Cambia el estado de un problema", permiso: "problemas.ver", defecto: "MOSTRAR" },
-      { clave: "gestion.pendiente", label: "Marca la gestión de un pendiente", permiso: "reagendas.ver", defecto: "OCULTAR" },
+      { clave: "gestion.pendiente", label: "Marca la gestión de un pendiente", permiso: "reagendas.ver", defecto: "OCULTAR", sigue: "gestion.problema" },
       { clave: "gestion.problema", label: "Marca la gestión de un problema", permiso: "problemas.ver", defecto: "OCULTAR" },
     ],
   },
@@ -86,7 +91,7 @@ export const GRUPOS_NOTIFICACION: GrupoNotificacion[] = [
     tipos: [
       { clave: "maestro.clientes", label: "Crea o edita clientes y marcas", permiso: "clientes.ver", defecto: "MOSTRAR" },
       { clave: "maestro.sucursales", label: "Crea o edita sucursales y malls", permiso: "sucursales.ver", defecto: "MOSTRAR" },
-      { clave: "maestro.contactos", label: "Crea o edita contactos", permiso: "contactos.ver", defecto: "MOSTRAR" },
+      { clave: "maestro.contactos", label: "Crea o edita contactos", permiso: "clientes.ver", defecto: "MOSTRAR" },
       { clave: "maestro.tecnicos", label: "Crea o edita técnicos", permiso: "tecnicos.ver", defecto: "MOSTRAR" },
       { clave: "maestro.checklist", label: "Cambia el checklist", permiso: "checklist.ver", defecto: "MOSTRAR" },
       { clave: "cuenta.cambio", label: "Crea o edita usuarios, roles y permisos", permiso: "usuarios.ver", defecto: "MOSTRAR", correo: "MOMENTO" },
@@ -110,11 +115,15 @@ export interface ConfiguracionAvisos {
   niveles: PreferenciasAviso;
   /** Mostrar en la lista lo que hace uno mismo. */
   verPropios: boolean;
+  /** Un «ding» al llegar algo que avisa (migración 049). Sin valor al guardar: queda como estaba. */
+  sonido?: boolean;
 }
 
-export const CONFIGURACION_POR_DEFECTO: ConfiguracionAvisos = { niveles: {}, verPropios: true };
+export const CONFIGURACION_POR_DEFECTO: ConfiguracionAvisos = { niveles: {}, verPropios: true, sonido: false };
 
 export function nivelDe(niveles: PreferenciasAviso, clave: string): NivelAviso {
+  const sigue = POR_CLAVE.get(clave)?.sigue;
+  if (sigue) return nivelDe(niveles, sigue);
   const elegido = niveles[clave];
   if (elegido && NIVELES.includes(elegido)) return elegido;
   return POR_CLAVE.get(clave)?.defecto ?? "OCULTAR";
@@ -122,7 +131,7 @@ export function nivelDe(niveles: PreferenciasAviso, clave: string): NivelAviso {
 
 /** Los grupos con solo los tipos que estos permisos dejan ver. Los grupos vacíos no salen. */
 export function gruposVisibles(permisos: readonly string[]): GrupoNotificacion[] {
-  return GRUPOS_NOTIFICACION.map((g) => ({ ...g, tipos: g.tipos.filter((t) => tiene(permisos, t.permiso)) })).filter(
+  return GRUPOS_NOTIFICACION.map((g) => ({ ...g, tipos: g.tipos.filter((t) => !t.sigue && tiene(permisos, t.permiso)) })).filter(
     (g) => g.tipos.length > 0
   );
 }
@@ -153,7 +162,7 @@ export function preferenciasParaGuardar(permisos: readonly string[], niveles: Pr
   const limpio: PreferenciasAviso = {};
   for (const [clave, nivel] of Object.entries(niveles)) {
     const tipo = POR_CLAVE.get(clave);
-    if (!tipo || !tiene(permisos, tipo.permiso) || !NIVELES.includes(nivel)) continue;
+    if (!tipo || tipo.sigue || !tiene(permisos, tipo.permiso) || !NIVELES.includes(nivel)) continue;
     if (nivel !== tipo.defecto) limpio[clave] = nivel;
   }
   return limpio;
@@ -266,6 +275,8 @@ export interface Notificacion {
   enlace: string | null;
   /** Llegó después de la última vez que abrió la campanita y es de un tipo que avisa. */
   nueva: boolean;
+  /** «pidió una contraseña nueva»: la cuenta que tiene ese correo, si existe. */
+  solicitante?: { nombre: string; tecnico: boolean };
 }
 
 export interface BandejaNotificaciones {

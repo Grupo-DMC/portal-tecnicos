@@ -90,20 +90,17 @@ export default function AdminSidebar({
   }, [abierto]);
   const enCuenta = pathname === "/admin/cuenta";
 
-  function NavItemLink({ item }: { item: NavItem }) {
-    // "/admin" es la raíz de todo: solo cuenta cuando se está exactamente en el panel.
-    const activo = item.href === "/admin" ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/");
-    const n = typeof item.n === "number" ? item.n.toLocaleString("es-CL") : item.n;
-    return (
-      <li>
-        <Link href={item.href} aria-current={activo ? "page" : undefined}>
-          <Icono nombre={item.icono} />
-          <span>{item.label}</span>
-          {n !== "" ? <span className={item.alerta && item.n ? "cnt alert" : "cnt"}>{n}</span> : null}
-        </Link>
-      </li>
-    );
-  }
+  // Mi cuenta avisa del nombre y la foto nuevos al guardar: se ven al instante,
+  // sin esperar el refresco del servidor (que trae los mismos datos).
+  const [perfil, setPerfil] = useState<{ nombre: string; foto: string | null } | null>(null);
+  useEffect(() => setPerfil(null), [nombre, foto]);
+  useEffect(() => {
+    const al = (e: Event) => setPerfil((e as CustomEvent<{ nombre: string; foto: string | null }>).detail);
+    window.addEventListener("dmc:perfil", al);
+    return () => window.removeEventListener("dmc:perfil", al);
+  }, []);
+  const nombreMenu = perfil?.nombre ?? nombre;
+  const fotoMenu = perfil ? perfil.foto : foto;
 
   return (
     <div className="dmc dmc-caja">
@@ -142,7 +139,7 @@ export default function AdminSidebar({
           </span>
           <ul aria-labelledby="nav-operacion">
             {operacion.map((item) => (
-              <NavItemLink key={item.href} item={item} />
+              <NavItemLink key={item.href} item={item} pathname={pathname} />
             ))}
           </ul>
           <span className="nav-label" id="nav-maestros">
@@ -150,7 +147,7 @@ export default function AdminSidebar({
           </span>
           <ul aria-labelledby="nav-maestros">
             {maestros.map((item) => (
-              <NavItemLink key={item.href} item={item} />
+              <NavItemLink key={item.href} item={item} pathname={pathname} />
             ))}
           </ul>
         </nav>
@@ -158,17 +155,17 @@ export default function AdminSidebar({
         <div className="side-user">
           {/* Quién está en el panel; lleva a Mi cuenta. */}
           <Link href="/admin/cuenta" aria-current={enCuenta ? "page" : undefined} title="Mi cuenta" className="me">
-            <span className="av" aria-hidden="true">
-              {foto ? (
+            <span className={fotoMenu ? "av has" : "av"} aria-hidden="true">
+              {fotoMenu ? (
                 // eslint-disable-next-line @next/next/no-img-element -- ruta propia con sesión; next/image no aporta acá
-                <img src={foto} alt="" width={36} height={36} />
+                <img src={fotoMenu} alt="" width={36} height={36} />
               ) : (
-                iniciales(nombre)
+                iniciales(nombreMenu)
               )}
             </span>
             <span>
-              <strong>{nombre}</strong>
-              <small>{rol}, Mi cuenta</small>
+              <strong title={nombreMenu}>{nombreMenu}</strong>
+              <small title={`${rol}, Mi cuenta`}>{rol}, Mi cuenta</small>
             </span>
             <Icono nombre="adelante" />
           </Link>
@@ -194,5 +191,21 @@ export default function AdminSidebar({
 
       <Toast texto={toast} variante="panel" />
     </div>
+  );
+}
+
+/** Un enlace del menú. Va fuera del menú: definido adentro se volvía a montar en cada render. */
+function NavItemLink({ item, pathname }: { item: NavItem; pathname: string }) {
+  // "/admin" es la raíz de todo: solo cuenta cuando se está exactamente en el panel.
+  const activo = item.href === "/admin" ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/");
+  const n = typeof item.n === "number" ? item.n.toLocaleString("es-CL") : item.n;
+  return (
+    <li>
+      <Link href={item.href} aria-current={activo ? "page" : undefined}>
+        <Icono nombre={item.icono} />
+        <span>{item.label}</span>
+        {n !== "" ? <span className={item.alerta && item.n ? "cnt alert" : "cnt"}>{n}</span> : null}
+      </Link>
+    </li>
   );
 }

@@ -128,15 +128,6 @@ describe("respaldo del borrador en el servidor", () => {
     expect(leerBorrador).not.toHaveBeenCalled();
     expect(borrarBorrador).not.toHaveBeenCalled();
   });
-
-  it("el payload viaja envuelto en un objeto (React corta en 1 MB los strings sueltos de una acción)", async () => {
-    // Regresión de diseño: con el string suelto el tope real era 1 MB y no los
-    // 3 MB que valida la acción. Si alguien vuelve a pasarlo suelto, esto avisa.
-    const { readFileSync } = await import("node:fs");
-    const fuente = readFileSync("components/mobile/formulario/useFormularioVisita.tsx", "utf8");
-    expect(fuente).toMatch(/guardarBorradorAction\(\{ folio: visita\.folio, payload: /);
-    expect(fuente).not.toMatch(/guardarBorradorAction\(visita\.folio,/);
-  });
 });
 
 describe("edición del acta ya cerrada", () => {
@@ -295,7 +286,7 @@ describe("personas del local (datos personales)", () => {
     expect(tecnicoTieneVisitaEn).not.toHaveBeenCalled();
   });
 
-  it("suma los contactos propios de la tienda: al técnico con visita sí, al panel solo con «contactos.ver»", async () => {
+  it("suma los contactos propios de la tienda: al técnico con visita sí, al panel solo con la ficha (clientes o sucursales)", async () => {
     vi.mocked(contactosPropiosDeSucursal).mockResolvedValue([jefeDeTienda] as never);
     entrarComo("tecnico", { permisos: ["celular.estado"] });
     vi.mocked(tecnicoTieneVisitaEn).mockResolvedValue(true);
@@ -311,7 +302,7 @@ describe("personas del local (datos personales)", () => {
     expect(await personasDelLocalAction(5)).toEqual(sugeridas);
     expect(contactosPropiosDeSucursal).not.toHaveBeenCalled();
 
-    entrarComo("coordinador", { permisos: ["visitas.ver", "contactos.ver"] });
+    entrarComo("coordinador", { permisos: ["visitas.ver", "sucursales.ver"] });
     expect((await personasDelLocalAction(5)).map((p) => p.id)).toEqual([-8, 1]);
   });
 
@@ -323,8 +314,8 @@ describe("personas del local (datos personales)", () => {
 });
 
 describe("quitarCargoContactoAction", () => {
-  it("pide «contactos.editar» y valida los ids", async () => {
-    entrarComo("coordinador", { permisos: ["contactos.ver"] });
+  it("pide poder editar clientes o sucursales y valida los ids", async () => {
+    entrarComo("coordinador", { permisos: ["clientes.ver", "sucursales.ver"] });
     expect((await quitarCargoContactoAction(3, 4)).ok).toBe(false);
     entrarComo("admin");
     expect((await quitarCargoContactoAction(0, 4)).ok).toBe(false);

@@ -26,11 +26,11 @@ const PUBLICAS = new Set(["/login", CSP_RUTA_REPORTE]);
 
 /**
  * Rutas que el navegador consulta solo, sin que nadie haga nada: la campanita
- * del panel pregunta cada medio minuto. Exigen sesión como cualquier otra,
+ * del panel pregunta cada tanto y escucha en vivo lo nuevo. Exigen sesión como cualquier otra,
  * pero no la renuevan; si lo hicieran, dejar el panel abierto la mantendría
  * viva para siempre.
  */
-export const RUTAS_SIN_RENOVAR = new Set(["/api/notificaciones"]);
+export const RUTAS_SIN_RENOVAR = new Set(["/api/notificaciones", "/api/notificaciones/en-vivo"]);
 
 export async function proxy(req: NextRequest) {
   // El nonce viaja a Next en la cabecera de la petición (así lo marca en sus
@@ -61,7 +61,7 @@ export async function proxy(req: NextRequest) {
     if (RUTAS_SIN_RENOVAR.has(pathname)) return respuesta;
     if (tocaRenovar(token) || !req.cookies.get(COOKIE_EXPIRA) || token.sinVersion) {
       try {
-        const nuevo = await firmarToken(token.uid, token.sv, Date.now(), token.modo);
+        const nuevo = await firmarToken(token.uid, token.sv, Date.now(), token.modo, token.sid);
         const exp = Math.floor(Date.now() / 1000) + VIGENCIA_SESION;
         respuesta.cookies.set(COOKIE_SESION, nuevo, opcionesCookie(VIGENCIA_SESION));
         respuesta.cookies.set(COOKIE_EXPIRA, String(exp), opcionesCookie(VIGENCIA_SESION, false));

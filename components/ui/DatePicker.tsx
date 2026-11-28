@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { CapaFlotante, useCerrarFlotante, useFlotante } from "@/components/ui/Flotante";
 import { dmyAIso, hoyISO, isoADmy, sumarDias } from "@/lib/ui/fecha";
 
 /*
@@ -29,10 +30,26 @@ interface Comun {
   actividad?: boolean;
   className?: string;
   "aria-describedby"?: string;
+  /** Lo mismo que `minimo`, en 'AAAA-MM-DD'. */
+  minDate?: string;
+  /** Lo mismo que `maximo`, en 'AAAA-MM-DD'; `null` lo quita. */
+  maxDate?: string | null;
 }
 export type DatePickerProps =
   | (Comun & { modo: "range"; desde: string; hasta: string; onChange: (desde: string, hasta: string) => void })
-  | (Comun & { modo: "single"; valor: string; onChange: (valor: string) => void });
+  | (Comun & {
+      modo: "single";
+      valor: string;
+      onChange: (valor: string) => void;
+      /**
+       * «demo»: el selector del panel de técnico (panel-operacion.html › dp*):
+       * campo «Mié 25 nov 2026», atajos Hoy / Mañana / Pasado mañana / Próximo
+       * lunes y la ventana bajo el campo. Va dentro de su `.fr`.
+       */
+      variante?: "demo";
+      /** Id del rótulo del campo (aria-labelledby). */
+      rotuloId?: string;
+    });
 
 /* ---------- fechas en ISO ---------- */
 const partes = (iso: string) => iso.split("-").map(Number) as [number, number, number];
@@ -108,11 +125,25 @@ function Icono({ d }: { d: string }) {
 }
 
 export default function DatePicker(props: DatePickerProps) {
+  if (props.modo === "single" && props.variante === "demo") return <SelectorDemo {...props} />;
+  return <DatePickerPanel {...props} />;
+}
+
+function DatePickerPanel(props: DatePickerProps) {
   const { modo, etiqueta, placeholder, invalido, deshabilitado, actividad = true, className } = props;
   const rango = modo === "range";
   const hoy = hoyISO();
-  const min = props.minimo ? dmyAIso(props.minimo) : "";
-  const max = props.maximo === null ? "" : props.maximo ? dmyAIso(props.maximo) : rango ? hoy : "";
+  const min = props.minDate ?? (props.minimo ? dmyAIso(props.minimo) : "");
+  const max =
+    props.maxDate !== undefined
+      ? props.maxDate ?? ""
+      : props.maximo === null
+        ? ""
+        : props.maximo
+          ? dmyAIso(props.maximo)
+          : rango
+            ? hoy
+            : "";
   const valorDesde = rango ? dmyAIso(props.desde) : dmyAIso(props.valor);
   const valorHasta = rango ? dmyAIso(props.hasta) : "";
 
@@ -387,6 +418,228 @@ export default function DatePicker(props: DatePickerProps) {
             document.body
           )
         : null}
+    </>
+  );
+}
+
+/* ---------- Selector de la demo (panel de técnico) ---------- */
+
+const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const may = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const diaSemana = (iso: string) => {
+  const [a, m, d] = partes(iso);
+  return new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+};
+/** «Miércoles 25 de noviembre» (dpTxt de la demo). */
+const textoDia = (iso: string) => {
+  const [, m, d] = partes(iso);
+  return may(`${DIAS_SEMANA[diaSemana(iso)]} ${d} de ${MESES[m - 1]}`);
+};
+/** «Mié 25 nov 2026» (dpSync de la demo). */
+const textoCampo = (iso: string) => {
+  const [a, m, d] = partes(iso);
+  return `${may(DIAS_SEMANA[diaSemana(iso)].slice(0, 3))} ${d} ${MESES[m - 1].slice(0, 3)} ${a}`;
+};
+
+function SelectorDemo(props: Extract<DatePickerProps, { modo: "single" }>) {
+  const { invalido, deshabilitado, actividad = true } = props;
+  const hoy = hoyISO();
+  const min = props.minDate ?? (props.minimo ? dmyAIso(props.minimo) : "");
+  const max = props.maxDate ?? (props.maximo ? dmyAIso(props.maximo) : "");
+  const valor = props.valor ? dmyAIso(props.valor) : "";
+  const campo = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [abierto, setAbierto] = useState(false);
+  const [sel, setSel] = useState("");
+  const [foco, setFoco] = useState(hoy);
+  const [pedidoFoco, setPedidoFoco] = useState(0);
+  const [mes, setMes] = useState(() => {
+    const [a, m] = partes(valor || hoy);
+    return { a, m: m - 1 };
+  });
+  const [dias, setDias] = useState<Record<string, number>>({});
+  const fuera = (iso: string) => Boolean((min && iso < min) || (max && iso > max));
+
+  const cerrar = useCallback((devolverFoco = true) => {
+    setAbierto(false);
+    if (devolverFoco) campo.current?.focus();
+  }, []);
+  const abrir = () => {
+    if (deshabilitado) return;
+    const base = valor || hoy;
+    const [a, m] = partes(base);
+    setMes({ a, m: m - 1 });
+    setSel(valor);
+    setFoco(base);
+    setAbierto(true);
+    setPedidoFoco((n) => n + 1);
+  };
+
+  // La ventana va en una capa flotante (components/ui/Flotante): bajo el campo, o
+  // encima si no cabe, sin quedar recortada por la hoja que la contiene.
+  const estiloPop = useFlotante(abierto, campo, pop, { separacion: 6, anchoDelDisparador: false, anchoMaximo: null });
+  // Clic fuera: cierra sin aplicar y sin mover el foco. Esc cierra solo el selector, no la hoja.
+  useCerrarFlotante(abierto, (porTecla) => cerrar(porTecla), [pop, campo]);
+
+  const mesVisible = `${mes.a}-${String(mes.m + 1).padStart(2, "0")}`;
+  useEffect(() => {
+    if (!abierto || !actividad) return;
+    let vivo = true;
+    void actividadDe(mesVisible).then((d) => vivo && setDias(d));
+    return () => {
+      vivo = false;
+    };
+  }, [abierto, actividad, mesVisible]);
+
+  // El foco sigue al día activo cuando lo pide el teclado, un atajo o un día.
+  useEffect(() => {
+    if (!abierto || !pedidoFoco) return;
+    pop.current?.querySelector<HTMLButtonElement>(`[data-dpd="${foco}"]:not(:disabled)`)?.focus();
+  }, [abierto, foco, mes, pedidoFoco]);
+
+  const irA = (iso: string) => {
+    setFoco(iso);
+    const [a, m] = partes(iso);
+    if (a !== mes.a || m - 1 !== mes.m) setMes({ a, m: m - 1 });
+    setPedidoFoco((n) => n + 1);
+  };
+  const alTeclear = (e: KeyboardEvent<HTMLDivElement>) => {
+    const d = (e.target as HTMLElement).dataset?.dpd;
+    if (!d) return;
+    const paso = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as Record<string, number>)[e.key];
+    if (!paso) return;
+    e.preventDefault();
+    const n = sumarDias(d, paso);
+    if (fuera(n)) return;
+    irA(n);
+  };
+  const aplicar = () => {
+    props.onChange(sel ? isoADmy(sel) : "");
+    cerrar();
+  };
+
+  const lunes = sumarDias(hoy, (8 - diaSemana(hoy)) % 7 || 7);
+  const atajos: [string, string][] = [
+    ["Hoy", hoy],
+    ["Mañana", sumarDias(hoy, 1)],
+    ["Pasado mañana", sumarDias(hoy, 2)],
+    ["Próximo lunes", lunes],
+  ];
+  const hueco = (new Date(Date.UTC(mes.a, mes.m, 1)).getUTCDay() + 6) % 7;
+  const total = diasDelMes(mes.a, mes.m);
+  const antOff = Boolean(min) && finDeMes(mes.m === 0 ? mes.a - 1 : mes.a, (mes.m + 11) % 12) < min;
+  const sigOff = Boolean(max) && isoDe(mes.m === 11 ? mes.a + 1 : mes.a, (mes.m + 1) % 12, 1) > max;
+
+  return (
+    <>
+      <button
+        ref={campo}
+        id={props.id}
+        type="button"
+        className={`input dp-field${valor ? "" : " empty"}`}
+        aria-haspopup="dialog"
+        aria-expanded={abierto}
+        aria-labelledby={props.rotuloId}
+        aria-label={props.rotuloId ? undefined : props.etiqueta}
+        data-invalido={invalido || undefined}
+        aria-describedby={props["aria-describedby"]}
+        disabled={deshabilitado}
+        onClick={() => (abierto ? cerrar() : abrir())}
+      >
+        <span>{valor ? textoCampo(valor) : (props.placeholder ?? "Elige la fecha")}</span>
+        <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="5" width="16" height="16" rx="2" />
+          <path d="M16 3v4M8 3v4M4 10h16" />
+        </svg>
+      </button>
+      {abierto ? (
+        <CapaFlotante>
+        <div ref={pop} className="dp-pop tp-dpop" style={estiloPop} role="dialog" aria-label="Elegir fecha" onKeyDown={alTeclear}>
+          <div className="dp-pre" role="group" aria-label="Atajos">
+            {atajos.map(([l, iso]) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={iso === sel}
+                disabled={fuera(iso)}
+                onClick={() => {
+                  setSel(iso);
+                  irA(iso);
+                }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <div className="dp-mh">
+            <button
+              type="button"
+              className="dp-nav"
+              aria-label="Mes anterior"
+              disabled={antOff}
+              onClick={() => setMes(({ a, m }) => (m === 0 ? { a: a - 1, m: 11 } : { a, m: m - 1 }))}
+            >
+              ‹
+            </button>
+            <b>
+              {may(MESES[mes.m])} {mes.a}
+            </b>
+            <button
+              type="button"
+              className="dp-nav"
+              aria-label="Mes siguiente"
+              disabled={sigOff}
+              onClick={() => setMes(({ a, m }) => (m === 11 ? { a: a + 1, m: 0 } : { a, m: m + 1 }))}
+            >
+              ›
+            </button>
+          </div>
+          <div className="dp-grid">
+            {DIAS.map((d, i) => (
+              <span key={i} className="dp-dow" aria-hidden="true">
+                {d}
+              </span>
+            ))}
+            {Array.from({ length: hueco }, (_, i) => (
+              <span key={`h${i}`} />
+            ))}
+            {Array.from({ length: total }, (_, i) => {
+              const iso = isoDe(mes.a, mes.m, i + 1);
+              const ocupado = (dias[iso] ?? 0) > 0;
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  data-dpd={iso}
+                  className={`dp-d${iso === hoy ? " today" : ""}${iso === sel ? " sel" : ""}`}
+                  disabled={fuera(iso)}
+                  tabIndex={iso === foco ? 0 : -1}
+                  aria-label={`${textoDia(iso)}${ocupado ? ", con visitas" : ""}`}
+                  aria-pressed={iso === sel}
+                  onClick={() => {
+                    if (fuera(iso)) return;
+                    setSel(iso);
+                    irA(iso);
+                  }}
+                >
+                  {i + 1}
+                  {ocupado ? <i aria-hidden="true" /> : null}
+                </button>
+              );
+            })}
+          </div>
+          <div className="dp-foot">
+            <span className="dp-sel">{sel ? textoDia(sel) : "Sin fecha"}</span>
+            <button type="button" className="link" onClick={() => setSel("")}>
+              Limpiar
+            </button>
+            <button type="button" className="btn-pri sm" disabled={!sel} onClick={aplicar}>
+              Aplicar
+            </button>
+          </div>
+        </div>
+        </CapaFlotante>
+      ) : null}
     </>
   );
 }

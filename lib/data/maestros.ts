@@ -376,6 +376,14 @@ export async function guardarMall(id: number | null, d: DatosMall, actor: ActorE
           WHERE id = @id`,
         [...params, ["id", sql.BigInt, id]]
       );
+      // Cada mall tiene una sola dirección, la que toman sus tiendas: cambia en todas.
+      await ej.ejecutar(
+        `UPDATE ${T.sucursal}
+            SET direccion = @direccion, comuna = @comuna, region = @region
+          WHERE mall_id = @id
+            AND (direccion <> @direccion OR comuna <> @comuna OR region <> @region)`,
+        [...params, ["id", sql.BigInt, id]]
+      );
       filaId = id;
     }
     await anotarCambioDeEstado(ej, { entidad: "mall", id: filaId, antes, despues: d.activo, motivo, actor });
@@ -415,11 +423,17 @@ export async function ponerTiendasDeMall(mallId: number, sucursalIds: number[]):
   );
   if (ajenas.length) throw new TiendaEnOtroMall(ajenas.map((a) => `${a.nombre} (${a.mall})`));
   // Solo entran las que están sin mall: si otro la tomó entre medio, no se le quita.
+  // Las que entran toman la dirección, comuna y región del mall; las que salen
+  // quedan a la calle con la última dirección que tenían.
   await ejecutar(
     `UPDATE s
-        SET mall_id = CASE WHEN t.id IS NULL THEN NULL ELSE @mall END
+        SET mall_id   = CASE WHEN t.id IS NULL THEN NULL ELSE @mall END,
+            direccion = CASE WHEN t.id IS NULL THEN s.direccion ELSE ml.direccion END,
+            comuna    = CASE WHEN t.id IS NULL OR ml.comuna IS NULL THEN s.comuna ELSE ml.comuna END,
+            region    = CASE WHEN t.id IS NULL OR ml.region IS NULL THEN s.region ELSE ml.region END
        FROM ${T.sucursal} s
        LEFT JOIN (SELECT CAST([value] AS bigint) AS id FROM OPENJSON(@ids)) t ON t.id = s.id
+       CROSS JOIN (SELECT direccion, comuna, region FROM ${T.mall} WHERE id = @mall) ml
       WHERE (s.mall_id = @mall AND t.id IS NULL)
          OR (t.id IS NOT NULL AND s.mall_id IS NULL)`,
     params
@@ -677,6 +691,17 @@ export async function listarTecnicos(): Promise<Tecnico[]> {
       ORDER BY nombre_completo`
   );
   return filas.map(mapearTecnico);
+}
+
+/** Cuántas visitas programadas tiene cada técnico (la fila «Agenda» de su tarjeta). */
+export async function visitasProgramadasPorTecnico(): Promise<Record<number, number>> {
+  const filas = await consulta<{ tecnico_id: number; n: number }>(
+    `SELECT tecnico_id, COUNT(*) AS n
+       FROM ${T.visita}
+      WHERE activo = 1 AND estado = 'PROGRAMADA' AND tecnico_id IS NOT NULL
+      GROUP BY tecnico_id`
+  );
+  return Object.fromEntries(filas.map((f) => [num(f.tecnico_id), num(f.n)]));
 }
 
 export interface DatosTecnico {

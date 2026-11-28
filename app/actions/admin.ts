@@ -61,10 +61,11 @@ import {
   entradaReprogramar,
   entradaVisitasMasivas,
 } from "@/lib/validacion/visitas";
-import { borradorChecklist, seccionesObligatoriasActa } from "@/lib/validacion/checklist";
+import { borradorChecklist, choqueDelBorrador, seccionesObligatoriasActa } from "@/lib/validacion/checklist";
 import { guardarSeccionesObligatorias } from "@/lib/data/secciones-acta";
 import type { SeccionesObligatorias } from "@/lib/contratos/secciones-acta";
 import { entradaAtenderSolicitud, entradaDescartarSolicitud } from "@/lib/validacion/auth";
+import { generarClave } from "@/lib/ui/clave";
 
 export interface ResultadoAdmin {
   ok: boolean;
@@ -738,7 +739,7 @@ export async function marcarGestionProblemaAction(pedido: {
   codigo: string;
   marcado: boolean;
 }): Promise<ResultadoAdmin> {
-  const sesion = await sesionCon("problemas.editar");
+  const sesion = await sesionCon("problemas.gestionar");
   if (!sesion) return { ok: false, error: "No tienes permiso para marcar la gestión de problemas." };
   const entrada = validar(entradaGestionProblema, pedido, "marcarGestionProblema");
   if (!entrada.ok) return { ok: false, error: entrada.error };
@@ -849,18 +850,6 @@ function errorChecklist(err: unknown, contexto: string): ResultadoChecklist {
   return { ok: false, error: "No se pudo guardar el checklist. Inténtalo otra vez." };
 }
 
-/** Detecta nombres repetidos antes de que SQL Server los rechace. */
-function repetidos(nombres: string[]): string | null {
-  const vistos = new Set<string>();
-  for (const n of nombres) {
-    const clave = n.trim().toLowerCase();
-    if (!clave) continue;
-    if (vistos.has(clave)) return n.trim();
-    vistos.add(clave);
-  }
-  return null;
-}
-
 export async function guardarChecklistAction(borradorPedido: BorradorChecklist): Promise<ResultadoChecklist> {
   const sesion = await sesionCon("checklist.editar");
   if (!sesion) return { ok: false, error: "No tienes permiso para editar el checklist." };
@@ -868,31 +857,8 @@ export async function guardarChecklistAction(borradorPedido: BorradorChecklist):
   if (!entrada.ok) return { ok: false, error: entrada.error };
   const borrador: BorradorChecklist = entrada.datos;
 
-  const choque =
-    repetidos(borrador.motivos.map((m) => m.nombre)) ??
-    repetidos(borrador.problemas.map((x) => x.nombre)) ??
-    repetidos(borrador.trabajos.map((x) => x.nombre)) ??
-    repetidos((borrador.internos ?? []).map((x) => x.nombre)) ??
-    repetidos((borrador.pendientes ?? []).map((x) => x.nombre)) ??
-    repetidos((borrador.gestionProblemas ?? []).map((x) => x.nombre)) ??
-    repetidos((borrador.estadosProblema ?? []).map((x) => x.nombre));
-  if (choque) return { ok: false, error: `«${choque}» está dos veces en la misma lista.` };
-
-  const seccionRepetida = repetidos(borrador.seccionesMotivo ?? []) ?? repetidos(borrador.seccionesTrabajo ?? []);
-  if (seccionRepetida) return { ok: false, error: `Hay dos secciones llamadas «${seccionRepetida}» en la misma lista.` };
-
-  for (const pr of borrador.problemas) {
-    const dup = repetidos(pr.opciones.map((o) => o.etiqueta));
-    if (dup) return { ok: false, error: `«${dup}» está dos veces dentro de «${pr.nombre}».` };
-  }
-  for (const t of borrador.trabajos) {
-    const dup = repetidos(t.subtrabajos.map((o) => o.etiqueta));
-    if (dup) return { ok: false, error: `«${dup}» está dos veces dentro de «${t.nombre}».` };
-    // Un grupo adicional con el mismo nombre que el primero se vería dos veces.
-    const primero = t.grupoLabel?.trim().toLowerCase();
-    const igual = primero ? t.subtrabajos.find((o) => o.grupo?.trim().toLowerCase() === primero) : undefined;
-    if (igual) return { ok: false, error: `En «${t.nombre}» hay dos grupos de subtrabajos llamados «${igual.grupo?.trim()}».` };
-  }
+  const choque = choqueDelBorrador(borrador);
+  if (choque) return { ok: false, error: choque };
 
   try {
     const resumen = await guardarChecklist(borrador);
@@ -966,20 +932,24 @@ export async function reiniciarChecklistAction(): Promise<ResultadoChecklist> {
 
 // ── Recuperación de contraseña ──────────────────────────────────────────────
 
+/**
+ * «Dar contraseña temporal»: el servidor genera la clave, se la pone a la
+ * cuenta de la solicitud (que queda obligada a cambiarla al entrar) y cierra la
+ * solicitud. La clave vuelve una sola vez, en esta respuesta: en la base queda
+ * solo su hash y no hay forma de volver a leerla.
+ */
 export async function atenderSolicitudPasswordAction(
-  idPedido: number,
-  passwordPedida: string
-): Promise<ResultadoAdmin> {
+  idPedido: number
+): Promise<ResultadoAdmin & { clave?: string }> {
   const sesion = await sesionCon("usuarios.contrasenas");
   if (!sesion) return { ok: false, error: "No tienes permiso para asignar contraseñas." };
-  const entrada = validar(entradaAtenderSolicitud, { id: idPedido, passwordTemporal: passwordPedida }, "atenderSolicitudPassword");
-  if (!entrada.ok) return { ok: false, error: entrada.error };
-  const { id, passwordTemporal } = entrada.datos;
+  const entrada = validar(entradaAtenderSolicitud, idPedido, "atenderSolicitudPassword");
+  if (!entrada.ok) return { ok: false, error: "Esa solicitud no existe." };
+  const id = entrada.datos;
+  const clave = generarClave();
 
   try {
-    // La clave no se recorta: se guarda tal como se va a entregar. La política
-    // (validarPasswordNueva) se mira adentro, contra el correo de la cuenta.
-    const atendida = await atenderSolicitudPassword(id, passwordTemporal, sesion);
+    const atendida = await atenderSolicitudPassword(id, clave, sesion);
     if ("error" in atendida) return { ok: false, error: atendida.error };
     await auditar(sesion, {
       accion: "password.reseteo",
@@ -996,7 +966,7 @@ export async function atenderSolicitudPasswordAction(
     return comoError(err, "atenderSolicitudPassword");
   }
   revalidarPanel();
-  return { ok: true };
+  return { ok: true, clave };
 }
 
 export async function descartarSolicitudPasswordAction(idPedido: number): Promise<ResultadoAdmin> {

@@ -30,6 +30,8 @@ export async function GET(req: Request) {
          WHERE activo = 1
            AND fecha_programada >= @desde AND fecha_programada < DATEADD(month, 1, @desde)
            AND (@tecnico IS NULL OR tecnico_id = @tecnico OR tecnico_ayudante_id = @tecnico)
+           -- Al técnico, el punto marca los días en que ya tiene visitas: las canceladas no cuentan.
+           AND (@tecnico IS NULL OR estado NOT IN ('CANCELADA', 'CANCELADA_ADMIN'))
          GROUP BY fecha_programada`);
     const dias = Object.fromEntries(r.recordset.map((f) => [f.dia, f.n]));
     return NextResponse.json({ mes, dias }, { headers: { "Cache-Control": "private, max-age=60" } });

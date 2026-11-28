@@ -5,7 +5,7 @@ import { contactosPropiosDeSucursal } from "@/lib/data/contactos";
 import { listarPersonasLocal, tecnicoTieneVisitaEn } from "@/lib/data/personas-local";
 import { log } from "@/lib/log";
 import { sugerenciasDelLocal } from "@/lib/ui/contactos";
-import { tiene } from "@/lib/permisos";
+import { puedeVerContactos, tiene } from "@/lib/permisos";
 import type { PersonaLocal } from "@/lib/types";
 import { validar } from "@/lib/validacion/comun";
 import { entradaPersonasLocal } from "@/lib/validacion/visitas";
@@ -39,7 +39,7 @@ export async function personasDelLocalAction(sucursalPedida: number): Promise<Pe
   } else if (!tiene(sesion.permisos, "visitas.crear") && !tiene(sesion.permisos, "visitas.ver")) {
     return [];
   }
-  const verContactos = enModoTecnico(sesion) || tiene(sesion.permisos, "contactos.ver");
+  const verContactos = enModoTecnico(sesion) || puedeVerContactos(sesion.permisos);
   const [personas, contactos] = await Promise.all([
     listarPersonasLocal(sucursalId),
     // Es una ayuda: si la lectura de contactos falla, quedan las personas solas.

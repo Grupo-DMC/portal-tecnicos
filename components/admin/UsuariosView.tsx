@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Icono from "@/components/ui/Icono";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { atenderSolicitudPasswordAction, descartarSolicitudPasswordAction } from "@/app/actions/admin";
 import { eliminarRolAction } from "@/app/actions/maestros";
@@ -288,11 +289,18 @@ export default function UsuariosView({
               {tab === "cuentas" ? (
                 <label className="cl-sort">
                   <span className="sr">Estado</span>
-                  <select className="input sm" id="usEst" value={est} onChange={(e) => setEst(e.target.value as typeof est)}>
-                    <option value="">Todas</option>
-                    <option value="activo">Activas</option>
-                    <option value="inactivo">Inactivas</option>
-                  </select>
+                  <SelectBuscable
+                    id="usEst"
+                    className="sm"
+                    valor={est}
+                    opciones={[
+                      { v: "", t: "Todas" },
+                      { v: "activo", t: "Activas" },
+                      { v: "inactivo", t: "Inactivas" },
+                    ]}
+                    onChange={(v) => setEst(v as typeof est)}
+                    buscar={false}
+                  />
                 </label>
               ) : tab === "tecnicos" ? (
                 <label className="mini-check">

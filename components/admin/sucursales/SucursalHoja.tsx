@@ -3,8 +3,10 @@
 // Nueva y Editar sucursal: panel-operacion.html › #mSuc (openSucForm, sfSyncCli, sfAutoName, sfLockLoc, suValidate).
 // Se comparte: lo abre «Crear uno nuevo en este mall» de Malls con el cliente y el mall ya puestos.
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import DatePicker from "@/components/ui/DatePicker";
+import SelectBuscable from "@/components/ui/SelectBuscable";
+import SelectConAlta from "@/components/ui/SelectConAlta";
 import { guardarSucursalAction } from "@/app/actions/maestros";
 import { Capa, Msg, normV, telFmt } from "@/components/admin/usuarios/comun";
 import { plural } from "@/lib/ui/plural";
@@ -100,6 +102,8 @@ export default function SucursalHoja({
   });
   const [err, setErr] = useState(SIN_ERR);
   const [guardando, setGuardando] = useState(false);
+  /** Mall elegido que todavía no está en `ref.malls` (se acaba de crear desde la lista). */
+  const [mallPend, setMallPend] = useState("");
 
   const cliente = clienteDe(v.cli);
   const enPlan = cliente?.planCalibracion === true;
@@ -117,13 +121,34 @@ export default function SucursalHoja({
     return m ? { ...x, nombre: nombreConMall(fant, ref.marcas.find((mk) => String(mk.id) === x.marca)?.nombre, m.nombre) } : x;
   }
   const poner = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
+  /** Lo mismo para los desplegables, que entregan el valor y no el evento. */
+  const fijar = (k: keyof typeof v) => (valor: string) => setV((x) => ({ ...x, [k]: valor }));
   const limpiar = (...cs: Campo[]) => setErr((e) => ({ ...e, ...Object.fromEntries(cs.map((c) => [c, ""])) }));
+
+  const mallLlego = mallPend && String(ml?.id) === mallPend ? ml : undefined;
+  useEffect(() => {
+    if (!mallLlego) return;
+    setMallPend("");
+    setV((x) =>
+      x.mall !== String(mallLlego.id)
+        ? x
+        : {
+            ...x,
+            dir: mallLlego.direccion || x.dir,
+            com: mallLlego.comuna || x.com,
+            reg: mallLlego.region ? regionDeLista(mallLlego.region) : x.reg,
+          }
+    );
+    setErr((e) => ({ ...e, dir: "", com: "" }));
+  }, [mallLlego]);
 
   function elegirCliente(cli: string) {
     setV((x) => conNombre({ ...x, cli, marca: String(marcasDe(cli)[0]?.id ?? "") }));
   }
   function elegirMall(mall: string) {
     const m = mallDe(mall);
+    // Un mall recién creado tarda un momento en llegar a las referencias: su ubicación se copia entonces.
+    setMallPend(mall && !m ? mall : "");
     setV((x) =>
       conNombre({
         ...x,
@@ -252,26 +277,29 @@ export default function SucursalHoja({
             <div className="g2">
               <div className="fr">
                 <label htmlFor="scCli">Cliente</label>
-                <select className="input" id="scCli" value={v.cli} onChange={(e) => elegirCliente(e.target.value)}>
-                  {clientes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombreFantasia}
-                    </option>
-                  ))}
-                </select>
+                <SelectConAlta
+                  id="scCli"
+                  valor={v.cli}
+                  onChange={elegirCliente}
+                  opciones={clientes.map((c) => ({ v: String(c.id), t: c.nombreFantasia }))}
+                  placeholder="Elige el cliente"
+                  alta="cliente"
+                />
                 <p className="hint" id="scCliHint">
                   Ya tiene {plural(yaTiene, "sucursal", "sucursales")}.
                 </p>
               </div>
               <div className="fr">
                 <label htmlFor="scMarca">Marca</label>
-                <select className="input" id="scMarca" value={v.marca} onChange={(e) => setV((x) => conNombre({ ...x, marca: e.target.value }))}>
-                  {marcas.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nombre}
-                    </option>
-                  ))}
-                </select>
+                <SelectConAlta
+                  id="scMarca"
+                  valor={v.marca}
+                  onChange={(marca) => setV((x) => conNombre({ ...x, marca }))}
+                  opciones={marcas.map((m) => ({ v: String(m.id), t: m.nombre }))}
+                  placeholder="Elige la marca"
+                  alta="marca"
+                  clienteId={v.cli}
+                />
               </div>
             </div>
           </section>
@@ -282,14 +310,13 @@ export default function SucursalHoja({
                 <label htmlFor="scMall">
                   Mall <span className="opt">opcional</span>
                 </label>
-                <select className="input" id="scMall" value={v.mall} onChange={(e) => elegirMall(e.target.value)}>
-                  <option value="">Sin mall (a la calle)</option>
-                  {malls.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nombre}
-                    </option>
-                  ))}
-                </select>
+                <SelectConAlta
+                  id="scMall"
+                  valor={v.mall}
+                  onChange={elegirMall}
+                  opciones={[{ v: "", t: "Sin mall (a la calle)" }, ...malls.map((m) => ({ v: String(m.id), t: m.nombre }))]}
+                  alta="mall"
+                />
               </div>
               <div className="fr">
                 <label htmlFor="scName">Nombre de la sucursal</label>
@@ -297,7 +324,7 @@ export default function SucursalHoja({
                   {...props("name")}
                   readOnly={Boolean(ml)}
                   title={ml ? "Lo toma del mall" : undefined}
-                  value={v.nombre}
+                  value={conNombre(v).nombre}
                   onChange={(e) => {
                     poner("nombre")(e);
                     limpiar("name");
@@ -336,11 +363,13 @@ export default function SucursalHoja({
               </div>
               <div className="fr">
                 <label htmlFor="scReg">Región</label>
-                <select className="input" id="scReg" disabled={bloq.reg} value={v.reg} onChange={poner("reg")}>
-                  {REGIONES.map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
+                <SelectBuscable
+                  id="scReg"
+                  disabled={bloq.reg}
+                  valor={v.reg}
+                  onChange={fijar("reg")}
+                  opciones={REGIONES.map((r) => ({ v: r, t: r }))}
+                />
               </div>
               <div className="fr">
                 <label htmlFor="scCod">
@@ -381,11 +410,17 @@ export default function SucursalHoja({
                 <label htmlFor="scRem">
                   Es remota <span className="opt">opcional</span>
                 </label>
-                <select className="input" id="scRem" value={v.rem} onChange={poner("rem")}>
-                  <option value="">Sin indicar</option>
-                  <option value="si">Sí</option>
-                  <option value="no">No</option>
-                </select>
+                <SelectBuscable
+                  id="scRem"
+                  valor={v.rem}
+                  onChange={fijar("rem")}
+                  opciones={[
+                    { v: "", t: "Sin indicar" },
+                    { v: "si", t: "Sí" },
+                    { v: "no", t: "No" },
+                  ]}
+                  buscar={false}
+                />
               </div>
               <div className="fr">
                 <label htmlFor="scGar">
@@ -397,14 +432,25 @@ export default function SucursalHoja({
               <div className="fr">
                 <label htmlFor="scPlan">En plan de calibración</label>
                 {enPlan ? (
-                  <select className="input" id="scPlan" disabled value="cliente">
-                    <option value="cliente">Sí, por el plan de su cliente</option>
-                  </select>
+                  <SelectBuscable
+                    id="scPlan"
+                    disabled
+                    valor="cliente"
+                    onChange={() => undefined}
+                    opciones={[{ v: "cliente", t: "Sí, por el plan de su cliente" }]}
+                    buscar={false}
+                  />
                 ) : (
-                  <select className="input" id="scPlan" value={v.plan} onChange={poner("plan")}>
-                    <option value="">No</option>
-                    <option value="si">Sí, por cuenta propia</option>
-                  </select>
+                  <SelectBuscable
+                    id="scPlan"
+                    valor={v.plan}
+                    onChange={fijar("plan")}
+                    opciones={[
+                      { v: "", t: "No" },
+                      { v: "si", t: "Sí, por cuenta propia" },
+                    ]}
+                    buscar={false}
+                  />
                 )}
               </div>
             </div>

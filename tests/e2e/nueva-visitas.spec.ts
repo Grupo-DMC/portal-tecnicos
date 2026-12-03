@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import sql from "mssql";
 import { deflateSync } from "node:zlib";
-import { entrarComo } from "./ayuda";
+import { elegir, entrarComo } from "./ayuda";
 import { BASE_E2E, configBd } from "./base";
 import { T } from "@/lib/db/esquema";
 import { hoyISO, sumarDias } from "@/lib/ui/fecha";
@@ -129,8 +129,8 @@ test("Nueva visita: igual a la demo, valida en línea y programa la visita", asy
     await expect(panel.getByRole("button", { name: "Cerrar" })).toBeFocused();
     await expect(panel.getByRole("checkbox", { name: "Calibración de las antenas" })).toBeChecked();
     await expect(panel.locator(".mot-opt .first")).toHaveText("Principal");
-    await expect(panel.locator("#nvTec option:checked")).toHaveText("Tecnica Ficticia");
-    await expect(panel.locator("#nvAyu option:checked")).toHaveText("Sin ayudante, va solo");
+    await expect(panel.locator("#nvTec")).toHaveValue("Tecnica Ficticia");
+    await expect(panel.locator("#nvAyu")).toHaveValue("Sin ayudante, va solo");
     await expect(panel.locator("#nvByMall")).not.toBeChecked();
     await expect(panel.locator("#nvMargen")).not.toBeChecked();
     await expect(panel.locator("#nvHastaWrap")).toBeHidden();
@@ -141,12 +141,12 @@ test("Nueva visita: igual a la demo, valida en línea y programa la visita", asy
   await test.step("«Buscar por mall» cambia la etiqueta y lista malls", async () => {
     await panel.locator("#nvByMall").check();
     await expect(panel.locator("#nvClienteLbl")).toHaveText("Mall");
-    await expect(panel.locator("#nvCliente option:checked")).toHaveText("Mall E2E Plaza");
-    await expect(panel.locator("#nvSuc option:checked")).toHaveText("Cliente E2E, Tienda E2E Plaza");
+    await expect(panel.locator("#nvCliente")).toHaveValue("Mall E2E Plaza");
+    await expect(panel.locator("#nvSuc")).toHaveValue("Cliente E2E, Tienda E2E Plaza");
     await panel.locator("#nvByMall").uncheck();
     await expect(panel.locator("#nvClienteLbl")).toHaveText("Cliente");
     // Por cliente, la sucursal va con su nombre corto; por mall (mezcla clientes), con el cliente delante.
-    await expect(panel.locator("#nvSuc option:checked")).toHaveText("Tienda E2E Centro");
+    await expect(panel.locator("#nvSuc")).toHaveValue("Tienda E2E Centro");
   });
 
   await test.step("«Con margen»: la fecha límite parte igual y no puede quedar antes", async () => {
@@ -178,10 +178,10 @@ test("Nueva visita: igual a la demo, valida en línea y programa la visita", asy
   });
 
   await test.step("el ayudante tiene que ser otro técnico", async () => {
-    await panel.locator("#nvAyu").selectOption({ label: "Tecnica Ficticia" });
+    await elegir(panel, "#nvAyu", "Tecnica Ficticia");
     await enviar.click();
     await expect(msg(page, "nvAyuMsg")).toHaveText("El ayudante debe ser otro técnico.");
-    await panel.locator("#nvAyu").selectOption({ label: "Sin ayudante, va solo" });
+    await elegir(panel, "#nvAyu", "Sin ayudante, va solo");
     await expect(msg(page, "nvAyuMsg")).toBeHidden();
   });
 
@@ -202,12 +202,12 @@ test("Nueva visita: igual a la demo, valida en línea y programa la visita", asy
   });
 
   await test.step("elegir a alguien que ya firmó llena sus datos y el resumen", async () => {
-    await expect(panel.locator("#nvPersona option:checked")).toHaveText("Escribir otra persona");
-    await panel.locator("#nvPersona").selectOption({ label: "Marta Firmante, Jefe de tienda" });
+    await expect(panel.locator("#nvPersona")).toHaveValue("Escribir otra persona");
+    await elegir(panel, "#nvPersona", "Marta Firmante, Jefe de tienda");
     await expect(panel.locator("#nvResp")).toHaveValue("Marta Firmante");
     await expect(panel.locator("#nvRut")).toHaveValue("12.345.678-5");
     await expect(panel.locator("#nvTel")).toHaveValue("9 8765 4321");
-    await expect(panel.locator("#nvCargo option:checked")).toHaveText("Jefe de tienda");
+    await expect(panel.locator("#nvCargo")).toHaveValue("Jefe de tienda");
     await expect(panel.locator("#nvContactoSum")).toHaveText("Marta Firmante");
     await expect(msg(page, "nvRutMsg")).toBeHidden();
   });

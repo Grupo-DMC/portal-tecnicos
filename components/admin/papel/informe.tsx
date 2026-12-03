@@ -60,25 +60,25 @@ export function FilaInforme({
         </span>
         <div className="field w-[150px]">
           <label htmlFor={id("mes")}>Mes</label>
-          <select id={id("mes")} value={inf.mes} onChange={poner("mes")} className="input appearance-none">
-            <option value="">Mes…</option>
-            {meses.map((m) => (
-              <option key={m.v} value={m.v}>
-                {m.t}
-              </option>
-            ))}
-          </select>
+          <SelectBuscable
+            id={id("mes")}
+            valor={inf.mes}
+            opciones={meses}
+            onChange={(v) => onCambiar(inf.key, { mes: v })}
+            placeholder="Mes…"
+            buscar={meses.length > 3}
+          />
         </div>
         <div className="field w-[90px]">
           <label htmlFor={id("dia")}>Día</label>
-          <select id={id("dia")} value={inf.dia} onChange={poner("dia")} className="input appearance-none tabular-nums">
-            <option value="">Día…</option>
-            {dias.map((d) => (
-              <option key={d} value={d}>
-                {Number(d)}
-              </option>
-            ))}
-          </select>
+          <SelectBuscable
+            id={id("dia")}
+            valor={inf.dia}
+            opciones={dias.map((d) => ({ v: d, t: String(Number(d)) }))}
+            onChange={(v) => onCambiar(inf.key, { dia: v })}
+            placeholder="Día…"
+            className="tabular-nums"
+          />
         </div>
         <div className="field flex-1 min-w-[200px] border-l border-[var(--color-line-control)] pl-2.5">
           <label htmlFor={id("motivo")} className="font-semibold">

@@ -14,6 +14,7 @@ import CambiarProblema from "@/components/admin/problemas/CambiarProblema";
 import Desplegable from "@/components/ui/Desplegable";
 import Icono from "@/components/ui/Icono";
 import PanelLateral from "@/components/ui/PanelLateral";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { marcarGestionProblemaAction } from "@/app/actions/admin";
 import { useFiltroRecordado, useRecordado } from "@/lib/ui/filtro-recordado";
@@ -326,13 +327,13 @@ export default function ProblemasView({
                 {selectores.map((s) => (
                   <div className="fr" key={s.k}>
                     <label htmlFor={`fp-${s.k}`}>{s.label}</label>
-                    <select id={`fp-${s.k}`} className="input" value={borrador[s.k]} onChange={(e) => setBorrador({ ...borrador, [s.k]: e.target.value })}>
-                      {s.opciones.map(([v, t]) => (
-                        <option key={v} value={v}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+                    <SelectBuscable
+                      id={`fp-${s.k}`}
+                      valor={borrador[s.k]}
+                      opciones={s.opciones.map(([v, t]) => ({ v, t }))}
+                      onChange={(v) => setBorrador({ ...borrador, [s.k]: v })}
+                      buscar={s.opciones.length > 3}
+                    />
                   </div>
                 ))}
               </div>

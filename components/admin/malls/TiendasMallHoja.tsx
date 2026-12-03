@@ -6,6 +6,8 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { guardarTiendasMallAction } from "@/app/actions/maestros";
 import { Capa, normV } from "@/components/admin/usuarios/comun";
+import SelectBuscable from "@/components/ui/SelectBuscable";
+import SelectConAlta from "@/components/ui/SelectConAlta";
 import { mono, sinCliente } from "@/components/admin/clientes/comun";
 import { plural } from "@/lib/ui/plural";
 import { puede, useReferencias } from "@/lib/ui/referencias";
@@ -140,32 +142,31 @@ export default function TiendasMallHoja({
             <div className="g2" id="mtByCli" hidden={estado.porPalabra}>
               <div className="fr">
                 <label htmlFor="mtCli">Cliente</label>
-                <select className="input" id="mtCli" value={cliId} onChange={(e) => poner({ cliente: e.target.value })}>
-                  {clientes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombreFantasia}
-                    </option>
-                  ))}
-                </select>
+                <SelectConAlta
+                  id="mtCli"
+                  valor={cliId}
+                  onChange={(cliente) => poner({ cliente })}
+                  opciones={clientes.map((c) => ({ v: String(c.id), t: c.nombreFantasia }))}
+                  placeholder="Elige el cliente"
+                  alta="cliente"
+                />
               </div>
               <div className="fr">
                 <label htmlFor="mtAdd">Agregar tienda</label>
-                <select
-                  className="input"
+                {/* Siempre vuelve a «Elige…»: lo elegido pasa a la lista de abajo y deja de ser una opción. */}
+                <SelectBuscable
                   id="mtAdd"
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) elegir(Number(e.target.value));
+                  valor=""
+                  onChange={(id) => {
+                    if (id) elegir(Number(id));
                   }}
-                >
-                  <option value="">Elige y se agrega al mall…</option>
-                  {libres.map((t) => (
-                    <option key={t.id} value={t.id} disabled={enOtro(t)}>
-                      {corto(t)}
-                      {enOtro(t) ? ` (ya está en ${mallDe(t.mallId)})` : ""}
-                    </option>
-                  ))}
-                </select>
+                  opciones={libres.map((t) => ({
+                    v: String(t.id),
+                    t: `${corto(t)}${enOtro(t) ? ` (ya está en ${mallDe(t.mallId)})` : ""}`,
+                    d: enOtro(t),
+                  }))}
+                  placeholder="Elige y se agrega al mall…"
+                />
                 <p className="hint" id="mtAddHint">
                   {libres.length
                     ? nOtro

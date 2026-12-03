@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import sql from "mssql";
 import { BASE_E2E, configBd } from "./base";
-import { entrarComo } from "./ayuda";
+import { elegir, entrarComo, opcionesDe } from "./ayuda";
 import { T } from "@/lib/db/esquema";
 
 // Sucursales (panel-operacion.html › section[data-view="sucursales"], [data-view="sucursal"], #mSuc,
@@ -31,7 +31,6 @@ async function enBase<R = unknown>(texto: string): Promise<R[]> {
 }
 
 let idUno = 0;
-let idDos = 0;
 let idTienda = 0;
 
 test.beforeAll(async () => {
@@ -82,7 +81,6 @@ test.beforeAll(async () => {
       WHERE c.nombre_fantasia = N'E2E Suc Uno' AND s.nombre = N'Uno Calle 01'`
   );
   idUno = Number(filas.find((f) => f.n === "E2E Suc Uno")!.id);
-  idDos = Number(filas.find((f) => f.n === "E2E Suc Dos")!.id);
   idTienda = Number(filas.find((f) => f.n === "tienda")!.id);
 });
 
@@ -127,9 +125,10 @@ const pager = (page: Page) => page.locator("#suPager > .num");
 const panel = (page: Page) => page.locator("#suFilters");
 const hoja = (page: Page) => page.getByRole("dialog");
 const msg = (page: Page, id: string) => page.locator(`#${id}`);
+/** Elige en cada filtro (por su id) la opción con ese texto y aplica. */
 async function filtrar(page: Page, campos: Record<string, string>) {
   if (!(await panel(page).isVisible())) await page.click("#suFiltersBtn");
-  for (const [id, v] of Object.entries(campos)) await page.selectOption(`#${id}`, v);
+  for (const [id, texto] of Object.entries(campos)) await elegir(panel(page), `#${id}`, texto);
   await panel(page).getByRole("button", { name: "Ver resultados" }).click();
   await expect(panel(page)).toBeHidden();
 }
@@ -153,8 +152,13 @@ test.describe("Sucursales · lista", () => {
       await expect(chips(page)).toHaveText([`${chip}✕`]);
       await expect(page.locator("#suFiltersN")).toHaveText("1");
       await expect(filas(page).first()).toBeVisible();
-      const n = await filas(page).count();
-      await expect(filas(page).locator(tag)).toHaveCount(n);
+      // La lista se filtra en el servidor: hasta que llega la respuesta se ven las filas
+      // de antes. Se reintenta hasta que todas las visibles lleven la etiqueta.
+      await expect(async () => {
+        const n = await filas(page).count();
+        expect(n).toBeGreaterThan(0);
+        expect(await filas(page).locator(tag).count()).toBe(n);
+      }).toPass();
       await kpi(page, i).click();
       await expect(kpi(page, i)).toHaveAttribute("aria-pressed", "false");
       await expect(page.locator("#suActive")).toBeHidden();
@@ -188,17 +192,18 @@ test.describe("Sucursales · lista", () => {
     await lista(page);
     await page.click("#suFiltersBtn");
     await expect(panel(page).locator(".su-fgrid .fr")).toHaveCount(8);
-    const altos = await panel(page).locator("select").evaluateAll((s) => s.map((x) => Math.round(x.getBoundingClientRect().height)));
+    const altos = await panel(page).locator(".su-fgrid [role=combobox]").evaluateAll((s) => s.map((x) => Math.round(x.getBoundingClientRect().height)));
+    expect(altos).toHaveLength(8);
     expect(new Set(altos).size).toBe(1);
     await filtrar(page, {
-      sfCliente: String(idUno),
-      sfMall: "calle",
+      sfCliente: "E2E Suc Uno",
+      sfMall: "A la calle (sin mall)",
       sfRegion: "Metropolitana",
       sfComuna: "Santiago",
-      sfGar: "si",
-      sfRem: "si",
-      sfPlan: "si",
-      sfEst: "activa",
+      sfGar: "Con garantía vigente",
+      sfRem: "Remotas",
+      sfPlan: "En plan",
+      sfEst: "Activas",
     });
     await expect(page.locator("#suFiltersN")).toHaveText("7");
     await expect(page.locator("#suFiltersBtn")).toHaveClass(/\bon\b/);
@@ -220,14 +225,14 @@ test.describe("Sucursales · lista", () => {
     await expect(page.locator("#suActive")).toBeHidden();
 
     // A la calle frente al mall, e inactivas.
-    await filtrar(page, { sfCliente: String(idUno), sfMall: "calle" });
+    await filtrar(page, { sfCliente: "E2E Suc Uno", sfMall: "A la calle (sin mall)" });
     await expect(pager(page)).toHaveText("1–20 de 23");
     await expect(filas(page).locator(".su-loc.calle")).toHaveCount(20);
-    await filtrar(page, { sfMall: await page.locator("#sfMall option", { hasText: "E2E Suc Mall" }).getAttribute("value").then(String) });
+    await filtrar(page, { sfMall: "E2E Suc Mall" });
     await expect(filas(page)).toHaveCount(1);
     await expect(filas(page).first().locator(".su-name")).toHaveText("E2E Suc Mall");
     await expect(filas(page).first().locator(".su-loc")).toHaveText("Dentro del mall");
-    await filtrar(page, { sfMall: "", sfEst: "inactiva" });
+    await filtrar(page, { sfMall: "Todos", sfEst: "Inactivas" });
     await expect(chips(page)).toHaveText(["Cliente: E2E Suc Uno✕", "Estado: Inactivas✕"]);
     await expect(filas(page)).toHaveCount(1);
     await expect(filas(page).first().locator(".pill")).toHaveText("Inactiva");
@@ -260,7 +265,7 @@ test.describe("Sucursales · formularios", () => {
     await page.click("#suNewBtn");
     const d = hoja(page);
     await expect(d.getByRole("heading", { name: "Nueva sucursal" })).toBeVisible();
-    await expect(d.locator("#scCli")).toHaveValue(String(idUno));
+    await expect(d.locator("#scCli")).toHaveValue("E2E Suc Uno");
     await expect(d.locator("#scCliHint")).toHaveText("Ya tiene 25 sucursales.");
     await expect(d.locator("#scReg")).toHaveValue("Metropolitana");
     await d.locator("#scName").fill("uno calle 02");
@@ -277,12 +282,12 @@ test.describe("Sucursales · formularios", () => {
     await expect(d).toHaveCount(0);
 
     await page.click("#suNewBtn");
-    await d.locator("#scMall").selectOption({ label: "E2E Suc Mall" });
+    await elegir(d, "#scMall", "E2E Suc Mall");
     await expect(d.locator("#scDir")).toHaveValue("Av. Mall 500");
     await expect(d.locator("#scDir")).toHaveAttribute("readonly", "");
     await expect(d.locator("#scCom")).toHaveAttribute("readonly", "");
     await expect(d.locator("#scReg")).toBeDisabled();
-    await d.locator("#scMarca").selectOption({ label: "E2E Suc Marca" });
+    await elegir(d, "#scMarca", "E2E Suc Marca");
     await expect(d.locator("#scName")).toHaveValue("E2E Suc Marca, E2E Suc Mall");
     await expect(d.locator("#scName")).toHaveAttribute("readonly", "");
     await d.getByRole("button", { name: "Crear sucursal" }).click();
@@ -297,7 +302,7 @@ test.describe("Sucursales · formularios", () => {
     const d = hoja(page);
     await expect(d.getByRole("heading", { name: "Editar sucursal" })).toBeVisible();
     await expect(d.locator("#scTel")).toHaveValue("2 2345 6789");
-    await d.locator("#scCli").selectOption(String(idDos));
+    await elegir(d, "#scCli", "E2E Suc Dos");
     await d.getByRole("button", { name: "Guardar cambios" }).click();
     await expect(aviso(page)).toHaveText("E2E Suc Nueva actualizada.");
     await expect(filas(page).first().locator(".sub").first()).toHaveText("E2E Suc Dos");
@@ -308,13 +313,13 @@ test.describe("Sucursales · formularios", () => {
     await page.click("#suMassBtn");
     const d = hoja(page);
     await expect(d.getByRole("heading", { name: "Alta masiva" })).toBeVisible();
-    await d.locator("#sm-c0").selectOption(String(idUno));
+    await elegir(d, "#sm-c0", "E2E Suc Uno");
     await d.locator("#sm-n0").fill("E2E Masa A");
     await d.locator("#sm-d0").fill("Calle Masa 1");
     await d.locator("#sm-o0").fill("Santiago");
     await expect(d.locator(".sm-st").first()).toHaveText("Lista");
     await d.locator("#smAdd").click();
-    await expect(d.locator("#sm-c1")).toHaveValue(String(idUno));
+    await expect(d.locator("#sm-c1")).toHaveValue("E2E Suc Uno");
     await expect(d.locator("#sm-n1")).toBeFocused();
     await expect(d.locator(".sm-tg").first()).toHaveAttribute("aria-expanded", "false");
     await d.locator("#sm-n1").fill("e2e masa a");
@@ -375,15 +380,15 @@ test.describe("Sucursales · ficha", () => {
     await expect(hist.locator("tbody tr")).toHaveCount(15);
     await page.locator("#sdHPager").getByRole("button", { name: "Página siguiente" }).click();
     await expect(page.locator("#sdHPager > .num")).toHaveText("16–18 de 18");
-    await page.selectOption("#sdEst", "CANCELADA");
+    await elegir(page, "#sdEst", "Cancelada");
     await expect(page.locator("#sdHN")).toHaveText("3 de 18");
     await expect(hist.locator("tbody .pill")).toHaveText(["Cancelada", "Cancelada", "Cancelada"]);
-    await page.selectOption("#sdEst", "");
-    const anios = await page.locator("#sdAnio option").allInnerTexts();
+    await elegir(page, "#sdEst", "Todos los estados");
+    const anios = (await opcionesDe(page, "#sdAnio")).map((o) => o.texto);
     expect(anios.length).toBe(3);
-    await page.selectOption("#sdAnio", anios[2]);
+    await elegir(page, "#sdAnio", anios[2]);
     await expect(page.locator("#sdHN")).toHaveText("1 de 18");
-    await page.selectOption("#sdAnio", "");
+    await elegir(page, "#sdAnio", "Todos los años");
     await page.fill("#sdQ", "zzzz");
     await expect(hist.locator(".v-empty")).toHaveText("No hay visitas con esa búsqueda.");
   });
@@ -403,7 +408,7 @@ test.describe("Sucursales · ficha", () => {
     await page.click("#sdVisit");
     const nv = page.getByRole("dialog", { name: "Nueva visita a Uno Calle 01" });
     await expect(nv).toBeVisible();
-    await expect(nv.locator("#nvSuc option:checked")).toHaveText("Uno Calle 01");
+    await expect(nv.locator("#nvSuc")).toHaveValue("Uno Calle 01");
     await expect(nv.locator("#nvSuc")).toHaveAttribute("title", "Uno Calle 01");
     await expect(nv.locator(".mot-opt .first")).toBeVisible();
     await expect(nv.locator(".mot-opt:has(.first)")).toContainText(/calibraci/i);

@@ -21,18 +21,14 @@ export function EncabezadoPapel({ fv }: { fv: VisitasPapelApi }) {
         <div className="grid grid-cols-1 sm:grid-cols-[200px_minmax(0,360px)] gap-4 p-3.5">
           <div className="field min-w-0">
             <label htmlFor="pp-anio">Año</label>
-            <select
+            <SelectBuscable
               id="pp-anio"
-              value={anio}
-              onChange={(e) => setAnio(Number(e.target.value))}
-              className="input appearance-none tabular-nums"
-            >
-              {anios.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+              valor={String(anio)}
+              opciones={anios.map((a) => ({ v: String(a), t: String(a) }))}
+              onChange={(v) => setAnio(Number(v))}
+              buscar={anios.length > 3}
+              className="tabular-nums"
+            />
           </div>
           <div className="field min-w-0">
             <label htmlFor="pp-tecnico">Agregar técnico</label>

@@ -16,6 +16,7 @@ import { ajustarVideo, medirVideo, trozoBase64, VIDEO_TROZO_BYTES } from "@/lib/
 import { ocultarRut } from "@/lib/ui/reservado";
 import { useUsuarioLocal } from "@/lib/ui/usuario-local";
 import Espera from "@/components/ui/Espera";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { Ic, ahoraHM, pad, rutaVisita } from "@/components/tecnico/comun";
 import { useTp } from "@/components/tecnico/TpShell";
 import { HojaFirma, HojaProblema, HojaTrabajos } from "@/components/tecnico/acta/Hojas";
@@ -415,12 +416,15 @@ export default function Acta({
   }
 
   /* ---------- Cuerpos de las secciones ---------- */
-  const campo = (path: "nombre" | "rut" | "tel" | "mail" | "cargo") => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const val = e.target.value;
+  const poner = (path: "nombre" | "rut" | "tel" | "mail" | "cargo", val: string) => {
     setErr((x) => ({ ...x, [path]: undefined }));
     deshacer("s1");
     set((x) => ({ ...x, resp: { ...x.resp, [path]: val } }));
   };
+  const campo = (path: "nombre" | "rut" | "tel" | "mail") => (e: ChangeEvent<HTMLInputElement>) => poner(path, e.target.value);
+  // Los desplegables son «buscables»: con 3 opciones o menos no hay nada que filtrar y
+  // no se abre el teclado del celular.
+  const buscable = (n: number) => n > 3;
   const msg = (t?: string) =>
     t ? (
       <p className="msg">
@@ -440,13 +444,16 @@ export default function Acta({
       <>
         <div className="fr">
           <label htmlFor="tfPer">Personas del local</label>
-          <select
-            className="input"
+          <SelectBuscable
             id="tfPer"
-            value=""
-            onChange={(e) => {
-              if (e.target.value === "") return;
-              const p = v.personas[Number(e.target.value)];
+            valor=""
+            opciones={v.personas.map((p, i) => ({ v: String(i), t: p.l }))}
+            placeholder={v.personas.length ? "Elige a quien recibe" : "No hay personas guardadas para este local"}
+            buscar={buscable(v.personas.length)}
+           
+            onChange={(val) => {
+              if (val === "") return;
+              const p = v.personas[Number(val)];
               deshacer("s1");
               set((x) => ({
                 ...x,
@@ -462,14 +469,7 @@ export default function Acta({
               setErr({});
               setFoco(p.rut ? "#tfTel" : "#tfRut");
             }}
-          >
-            <option value="">{v.personas.length ? "Elige a quien recibe" : "No hay personas guardadas para este local"}</option>
-            {v.personas.map((p, i) => (
-              <option key={i} value={i}>
-                {p.l}
-              </option>
-            ))}
-          </select>
+          />
         </div>
         <div className="fr">
           <label htmlFor="tfNom">Responsable de tienda</label>
@@ -522,12 +522,15 @@ export default function Acta({
           <label htmlFor="tfCargo">
             Cargo <small>opcional</small>
           </label>
-          <select className="input" id="tfCargo" value={r.cargo} onChange={campo("cargo")}>
-            <option value="">Sin cargo</option>
-            {ck.cargos.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
+          <SelectBuscable
+            id="tfCargo"
+            valor={r.cargo}
+            opciones={[{ v: "", t: "Sin cargo" }, ...ck.cargos.map((c) => ({ v: c, t: c }))]}
+            placeholder="Sin cargo"
+            buscar={buscable(ck.cargos.length + 1)}
+           
+            onChange={(val) => poner("cargo", val)}
+          />
         </div>
         {go("s1", <>Guardar y seguir</>)}
       </>
@@ -551,7 +554,7 @@ export default function Acta({
                     deshacer("s2");
                     set((x) => ({ ...x, mot: x.mot.filter((_, j) => j !== mi), done: { ...x.done, s2: false } }));
                     aviso(`Quitaste «${m.name}» del acta.`);
-                    setFoco("#tfOtro");
+                    setFoco('[data-tfa="trab"]');
                   }}
                 >
                   Quitar
@@ -585,25 +588,21 @@ export default function Acta({
             <label className="sr" htmlFor="tfOtro">
               La visita fue también por otro motivo
             </label>
-            <select
-              className="input"
+            <SelectBuscable
               id="tfOtro"
-              value=""
-              onChange={(e) => {
-                const m = ck.motivos.find((x) => x.codigo === e.target.value);
+              valor=""
+              opciones={otros.map((m) => ({ v: m.codigo, t: m.name }))}
+              placeholder="+ Agregar otro motivo"
+              buscar={buscable(otros.length)}
+             
+              onChange={(codigo) => {
+                const m = ck.motivos.find((x) => x.codigo === codigo);
                 if (!m) return;
                 deshacer("s2");
                 set((x) => ({ ...x, mot: [...x.mot, { codigo: m.codigo, name: m.name, agendado: false, tr: [] }], done: { ...x.done, s2: false } }));
                 setHojaTrab(d.mot.length);
               }}
-            >
-              <option value="">+ Agregar otro motivo</option>
-              {otros.map((m) => (
-                <option key={m.codigo} value={m.codigo}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         ) : null}
         <div className="fr">

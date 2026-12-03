@@ -6,6 +6,8 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { crearLoteSucursalesAction } from "@/app/actions/sucursales";
+import SelectBuscable from "@/components/ui/SelectBuscable";
+import SelectConAlta from "@/components/ui/SelectConAlta";
 import { Capa, normV } from "@/components/admin/usuarios/comun";
 import { buscarComuna, comunasOrdenadas, mapaComunas } from "@/lib/ui/comunas";
 import { nombreLocal } from "@/lib/ui/nombre-local";
@@ -65,6 +67,15 @@ export default function AltaMasivaHoja({
     region: "Metropolitana",
     open: true,
   });
+  /**
+   * Con mall, la dirección, la comuna y la región son las del mall. Se toman de las
+   * referencias vigentes (no solo de lo copiado al elegirlo) para que un mall recién
+   * creado desde la lista, que tarda un momento en llegar, igual se vea y se valide.
+   */
+  const conUbicacion = (it: Item): Item => {
+    const m = mallDe(it.mall);
+    return m ? { ...it, direccion: m.direccion || it.direccion, comuna: m.comuna || it.comuna, region: m.region ? regionDeLista(m.region) : it.region } : it;
+  };
   const [items, setItems] = useState<Item[]>(() => [
     smNew(String(clienteInicial && clientes.some((c) => c.id === clienteInicial) ? clienteInicial : (clientes[0]?.id ?? ""))),
   ]);
@@ -78,6 +89,8 @@ export default function AltaMasivaHoja({
     document.getElementById(enfocar.current)?.focus();
     enfocar.current = null;
   });
+
+  const vistos = items.map(conUbicacion);
 
   /** El nombre con que queda guardada: con mall lo arma el sistema. */
   function nombreFinal(it: Item): string {
@@ -95,7 +108,7 @@ export default function AltaMasivaHoja({
     if (!nombre) e.name = "Escribe el nombre o elige un mall.";
     else if (ref.sucursales.some((x) => String(x.clienteId) === it.cli && claveNombre(x.nombre, fant) === clave))
       e.name = "Este cliente ya tiene una sucursal con ese nombre.";
-    else if (items.some((x) => x !== it && x.cli === it.cli && nombreFinal(x) && claveNombre(nombreFinal(x), fant) === clave))
+    else if (vistos.some((x) => x !== it && x.cli === it.cli && nombreFinal(x) && claveNombre(nombreFinal(x), fant) === clave))
       e.name = "Está repetida en esta carga.";
     if (!it.mall && !it.direccion.trim()) e.dir = "Sin mall, escribe la dirección de la calle.";
     if (!it.comuna.trim()) e.com = "Escribe la comuna.";
@@ -107,13 +120,13 @@ export default function AltaMasivaHoja({
           String(otra.clienteId) === it.cli
             ? "Ese código ya lo usa otra sucursal del cliente."
             : `Ese código ya lo usa otra sucursal (${clienteDe(String(otra.clienteId))?.nombreFantasia ?? "de otro cliente"}).`;
-      else if (items.some((x) => x !== it && normV(x.codigo.trim()) === cod)) e.cod = "Ese código está repetido en esta carga.";
+      else if (vistos.some((x) => x !== it && normV(x.codigo.trim()) === cod)) e.cod = "Ese código está repetido en esta carga.";
     }
     if (delServidor?.uid === it.uid && !Object.keys(e).length) e.name = delServidor.error;
     return e;
   }
 
-  const estados = items.map(smState);
+  const estados = vistos.map(smState);
   const listas = estados.filter((e) => !Object.keys(e).length).length;
 
   function cambiar(uid: number, cambio: Partial<Item>) {
@@ -165,7 +178,7 @@ export default function AltaMasivaHoja({
       requestAnimationFrame(() => document.querySelector("#smList .sm-it:not(.ok)")?.scrollIntoView({ block: "center" }));
       return;
     }
-    const filas = items.map((it) => {
+    const filas = vistos.map((it) => {
       const m = mallDe(it.mall);
       return {
         clienteId: Number(it.cli),
@@ -211,13 +224,15 @@ export default function AltaMasivaHoja({
         </header>
         <div className="m-body">
           <ol className="sm-list" id="smList">
-            {items.map((it, i) => {
+            {vistos.map((it, i) => {
               const er = estados[i];
               const ok = !Object.keys(er).length;
               const c = clienteDe(it.cli);
               const fant = c?.nombreFantasia ?? "";
-              const nombre = it.nombre.trim();
               const ml = mallDe(it.mall);
+              // Con mall el nombre lo arma el sistema: se recalcula con lo vigente (marca o mall recién creados).
+              const nombreCampo = ml ? nombreConMall(fant, marcaDe(it.marca)?.nombre, ml.nombre) : it.nombre;
+              const nombre = nombreCampo.trim();
               const marcas = marcasDe(it.cli);
               const inv = (k: Campo) => (intento && er[k] ? true : undefined);
               return (
@@ -247,39 +262,41 @@ export default function AltaMasivaHoja({
                     <div className="g2">
                       <div className="fr">
                         <label htmlFor={`sm-c${i}`}>Cliente</label>
-                        <select className="input" id={`sm-c${i}`} value={it.cli} onChange={(e) => elegirCliente(it, e.target.value)}>
-                          {clientes.map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.nombreFantasia}
-                            </option>
-                          ))}
-                        </select>
+                        <SelectConAlta
+                          id={`sm-c${i}`}
+                          valor={it.cli}
+                          onChange={(cli) => elegirCliente(it, cli)}
+                          opciones={clientes.map((x) => ({ v: String(x.id), t: x.nombreFantasia }))}
+                          placeholder="Elige el cliente"
+                          alta="cliente"
+                        />
                         <p className="hint">
                           Ya tiene {plural(ref.sucursales.filter((x) => String(x.clienteId) === it.cli).length, "sucursal", "sucursales")}.
                         </p>
                       </div>
                       <div className="fr">
                         <label htmlFor={`sm-m${i}`}>Marca</label>
-                        <select className="input" id={`sm-m${i}`} value={it.marca} onChange={(e) => elegirMarca(it, e.target.value)}>
-                          {marcas.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.nombre}
-                            </option>
-                          ))}
-                        </select>
+                        <SelectConAlta
+                          id={`sm-m${i}`}
+                          valor={it.marca}
+                          onChange={(marca) => elegirMarca(it, marca)}
+                          opciones={marcas.map((m) => ({ v: String(m.id), t: m.nombre }))}
+                          placeholder="Elige la marca"
+                          alta="marca"
+                          clienteId={it.cli}
+                        />
                       </div>
                       <div className="fr">
                         <label htmlFor={`sm-l${i}`}>
                           Mall <span className="opt">opcional</span>
                         </label>
-                        <select className="input" id={`sm-l${i}`} value={it.mall} onChange={(e) => elegirMall(it, e.target.value)}>
-                          <option value="">Sin mall (a la calle)</option>
-                          {malls.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.nombre}
-                            </option>
-                          ))}
-                        </select>
+                        <SelectConAlta
+                          id={`sm-l${i}`}
+                          valor={it.mall}
+                          onChange={(mall) => elegirMall(it, mall)}
+                          opciones={[{ v: "", t: "Sin mall (a la calle)" }, ...malls.map((m) => ({ v: String(m.id), t: m.nombre }))]}
+                          alta="mall"
+                        />
                       </div>
                       <div className="fr">
                         <label htmlFor={`sm-n${i}`}>Nombre de la sucursal</label>
@@ -290,7 +307,7 @@ export default function AltaMasivaHoja({
                           readOnly={Boolean(ml)}
                           title={ml ? "Lo toma del mall" : undefined}
                           aria-invalid={inv("name")}
-                          value={it.nombre}
+                          value={nombreCampo}
                           onChange={(e) => cambiar(it.uid, { nombre: e.target.value })}
                         />
                       </div>
@@ -340,17 +357,13 @@ export default function AltaMasivaHoja({
                       </div>
                       <div className="fr">
                         <label htmlFor={`sm-r${i}`}>Región</label>
-                        <select
-                          className="input"
+                        <SelectBuscable
                           id={`sm-r${i}`}
                           disabled={Boolean(ml)}
-                          value={it.region}
-                          onChange={(e) => cambiar(it.uid, { region: e.target.value })}
-                        >
-                          {REGIONES.map((r) => (
-                            <option key={r}>{r}</option>
-                          ))}
-                        </select>
+                          valor={it.region}
+                          onChange={(region) => cambiar(it.uid, { region })}
+                          opciones={REGIONES.map((r) => ({ v: r, t: r }))}
+                        />
                       </div>
                     </div>
                   </div>

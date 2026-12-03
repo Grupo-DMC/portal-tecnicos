@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import sql from "mssql";
 import { BASE_E2E, configBd } from "./base";
-import { entrarComo } from "./ayuda";
+import { elegir, entrarComo, opcionesDe } from "./ayuda";
 import { T } from "@/lib/db/esquema";
 
 // Malls (panel-operacion.html › section[data-view="malls"], [data-view="mall"], #mMall, #mMallT2 y #mSuc):
@@ -134,8 +134,14 @@ test.describe("Malls · lista", () => {
 
   test("búsqueda con «/», región con chip y los tres órdenes", async ({ page }) => {
     await lista(page);
-    await page.locator("body").press("/");
-    await expect(page.locator("#maQ")).toBeFocused();
+    // El atajo escucha desde que la página termina de hidratarse: se reintenta la tecla
+    // en vez de pulsarla una sola vez apenas aparece la tabla.
+    await expect(async () => {
+      await page.locator("body").press("/");
+      await expect(page.locator("#maQ")).toBeFocused({ timeout: 500 });
+    }).toPass();
+    // Si un reintento llegó con el foco ya puesto, escribió «/» en la caja.
+    await page.locator("#maQ").fill("");
     await page.keyboard.type("e2e mall centro");
     await expect(filas(page)).toHaveCount(1);
     await expect(filas(page).first()).toContainText("Av. Centro 100");
@@ -143,21 +149,21 @@ test.describe("Malls · lista", () => {
     await expect(page.locator("#maRows .v-empty")).toContainText("No hay malls con esa búsqueda");
     await page.fill("#maQ", "");
 
-    await page.selectOption("#maReg", "Los Lagos");
+    await elegir(page, "#maReg", "Los Lagos");
     await expect(page.locator("#maActive .fchip")).toContainText("Región: Los Lagos");
     for (const t of await filas(page).locator("td:nth-child(2) .sub").allInnerTexts()) expect(t).toBe("Los Lagos");
     await page.locator("#maActive .fchip button").click();
     await expect(page.locator("#maActive")).toBeHidden();
-    await expect(page.locator("#maReg")).toHaveValue("");
+    await expect(page.locator("#maReg")).toHaveValue("Todas las regiones");
 
     const numeros = async () => (await filas(page).locator("td.cl-loc > b").allInnerTexts()).map(Number);
     const tiendas = await numeros(); // Más tiendas, por defecto
     expect(tiendas).toEqual([...tiendas].sort((a, b) => b - a));
-    await page.selectOption("#maSort", "nombre");
+    await elegir(page, "#maSort", "Nombre A–Z");
     const nombres = await filas(page).locator(".cl-name").allInnerTexts();
     expect(nombres).toEqual([...nombres].sort((a, b) => a.localeCompare(b, "es")));
     await page.fill("#maQ", "E2E Mall");
-    await page.selectOption("#maSort", "visitas");
+    await elegir(page, "#maSort", "Más visitas");
     await expect(filas(page).first().locator(".cl-name")).toHaveText("E2E Mall Centro");
     await expect(filas(page).first().locator("td.cl-loc .sub")).toHaveText("18 visitas hechas");
   });
@@ -233,17 +239,17 @@ test.describe("Malls · tiendas del mall", () => {
     await hoja.locator("#mtList li", { hasText: "E2E Malls Dos" }).getByRole("button").click();
     await expect(hoja.locator("#mtSum")).toHaveText("1 por quitar");
     await expect(hoja.locator("#mtList .mt-empty")).toContainText("Este mall todavía no tiene tiendas");
-    await hoja.locator("#mtCli").selectOption({ label: "E2E Malls Dos" });
-    const deshacer = await hoja.locator("#mtAdd option:not([disabled])", { hasText: /Dos Sur|E2E Mall Sur 01/ }).getAttribute("value");
-    await hoja.locator("#mtAdd").selectOption(deshacer!);
+    await elegir(hoja, "#mtCli", "E2E Malls Dos");
+    await elegir(hoja, "#mtAdd", /Dos Sur|E2E Mall Sur 01/);
     await expect(hoja.locator("#mtSum")).toHaveText("Sin cambios");
     await expect(hoja.locator("#mtSubmit")).toBeDisabled();
 
     // Por cliente: la de otro mall aparece desactivada.
-    await hoja.locator("#mtCli").selectOption({ label: "E2E Malls Uno" });
-    await expect(hoja.locator("#mtAdd option", { hasText: "(ya está en E2E Mall Otro)" })).toBeDisabled();
+    await elegir(hoja, "#mtCli", "E2E Malls Uno");
+    const enOtroMall = (await opcionesDe(hoja, "#mtAdd")).filter((o) => o.texto.includes("(ya está en E2E Mall Otro)"));
+    expect(enOtroMall.map((o) => o.deshabilitada)).toEqual([true]);
     await expect(hoja.locator("#mtAddHint")).toContainText("en otro mall: primero hay que quitarlas de allá.");
-    await hoja.locator("#mtAdd").selectOption({ label: "Uno Calle" });
+    await elegir(hoja, "#mtAdd", "Uno Calle");
     await expect(hoja.locator("#mtList li.new")).toContainText("Se agrega al guardar");
 
     // Por palabra.
@@ -274,15 +280,15 @@ test.describe("Malls · tiendas del mall", () => {
     await page.fill("#maQ", "E2E Mall Sur 02");
     await filaDe(page, "E2E Mall Sur 02").getByRole("button", { name: "Tiendas de E2E Mall Sur 02" }).click();
     const hoja = page.locator("#mMallT2");
-    await hoja.locator("#mtCli").selectOption({ label: "E2E Malls Uno" });
-    await hoja.locator("#mtAdd").selectOption({ label: "Uno Calle Dos" });
+    await elegir(hoja, "#mtCli", "E2E Malls Uno");
+    await elegir(hoja, "#mtAdd", "Uno Calle Dos");
     await expect(hoja.locator("#mtSum")).toHaveText("1 por agregar");
 
     await hoja.locator("#mtNew").click();
     const suc = page.locator("#mSuc");
     await expect(suc.locator("#mSucT")).toHaveText("Nueva sucursal");
-    await expect(suc.locator("#scCli option:checked")).toHaveText("E2E Malls Uno");
-    await expect(suc.locator("#scMall option:checked")).toHaveText("E2E Mall Sur 02");
+    await expect(suc.locator("#scCli")).toHaveValue("E2E Malls Uno");
+    await expect(suc.locator("#scMall")).toHaveValue("E2E Mall Sur 02");
     await expect(suc.locator("#scDir")).toHaveValue("Calle Sur 2");
     await expect(suc.locator("#scDir")).toHaveAttribute("readonly", "");
     await expect(suc.locator("#scCom")).toHaveValue("Temuco");
@@ -334,7 +340,7 @@ test.describe("Malls · ficha", () => {
     await expect(dos).toHaveAttribute("aria-pressed", "false");
     await expect(hn).toHaveText("22 en total");
 
-    await page.selectOption("#mdEst", "PROGRAMADA");
+    await elegir(page, "#mdEst", "Programada");
     await expect(hn).toHaveText("2 de 22");
     for (const t of await page.locator("#mdHRows .pill").allInnerTexts()) expect(t).toBe("Programada");
     await page.fill("#mdQ", "zzzz");

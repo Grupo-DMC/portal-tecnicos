@@ -134,16 +134,19 @@ describe("filtros del listado (viven en la URL: cambiar uno es navegar)", () => 
   it("cambiar «Mostrar» (límite) navega con el límite nuevo y vuelve a la página 1", async () => {
     const u = userEvent.setup();
     pintar(tabla({ pagina: 3 }));
-    await u.selectOptions(screen.getByRole("combobox", { name: "Visitas por página" }), "25");
+    await u.click(screen.getByRole("combobox", { name: "Visitas por página" }));
+    await u.click(screen.getByRole("option", { name: "25" }));
     expect(router.replace).toHaveBeenCalledTimes(1);
     const destino = router.replace.mock.calls[0][0] as string;
     expect(destino).toContain("limite=25");
     expect(destino).not.toContain("pagina=3");
   });
 
-  it("el límite ofrece 10, 15, 25 y 50", () => {
+  it("el límite ofrece 10, 15, 25 y 50", async () => {
+    const u = userEvent.setup();
     pintar(tabla());
-    const opcionesLimite = within(screen.getByRole("combobox", { name: "Visitas por página" })).getAllByRole("option");
+    await u.click(screen.getByRole("combobox", { name: "Visitas por página" }));
+    const opcionesLimite = screen.getAllByRole("option");
     expect(opcionesLimite.map((o) => o.textContent)).toEqual(["10", "15", "25", "50"]);
   });
 

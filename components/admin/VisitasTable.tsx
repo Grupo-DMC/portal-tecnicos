@@ -9,6 +9,7 @@ import { recordarUrlVisitas } from "@/lib/ui/filtro-recordado";
 import { ESPERA_BUSQUEDA_MS, ESPERA_ESQUELETO_MS } from "@/lib/ui/busqueda";
 import { SkFilas } from "@/components/ui/Skeleton";
 import Icono from "@/components/ui/Icono";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import SelectMultiple from "@/components/ui/SelectMultiple";
 import NuevaVisitaHoja from "@/components/admin/NuevaVisitaHoja";
 import VisitasMasivasDialogo from "@/components/admin/VisitasMasivasDialogo";
@@ -636,13 +637,15 @@ export default function VisitasTable({
             <span className="v-pager-r">
               <label className="v-per">
                 Filas
-                <select value={f.limite} onChange={(e) => ir({ limite: Number(e.target.value) })} aria-label="Visitas por página">
-                  {LIMITES.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
+                {/* Lista fija de 4: desplegable puro, con el tamaño del `<select>` de antes (30 px). */}
+                <SelectBuscable
+                  valor={String(f.limite)}
+                  opciones={LIMITES.map((n) => ({ v: String(n), t: String(n) }))}
+                  onChange={(v) => ir({ limite: Number(v) })}
+                  ariaLabel="Visitas por página"
+                  buscar={false}
+                  className="h-[30px]! min-h-0! w-[74px]! py-0! pl-2! pr-7! text-[.75rem]! rounded-lg! border-[var(--line)]! bg-[var(--paper)]!"
+                />
               </label>
               <nav className="v-pager-btns" aria-label="Páginas">
                 <button

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type React from "react";
 import { useRouter } from "next/navigation";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { guardarPlantillaChecklistAction } from "@/app/actions/admin";
 import { puede, useReferencias } from "@/lib/ui/referencias";
@@ -571,30 +572,32 @@ export default function ChecklistView({ datos }: { datos: DatosChecklist }) {
     render();
   }
 
-  function onChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
+  function onChange(e: React.ChangeEvent<HTMLInputElement>) {
     const fl = e.target;
     const d = fl.dataset.f;
     const ref = fl.dataset.ref ?? "";
     if (d === "req") {
-      ck.req[ref as keyof CK["req"]] = (fl as HTMLInputElement).checked;
+      ck.req[ref as keyof CK["req"]] = fl.checked;
       render(`[data-f="req"][data-ref="${ref}"]`);
-      return;
     }
+  }
+
+  /** Lo que se elige en las listas desplegables (sección, categoría, copiar de otro motivo). */
+  function elegir(d: "sec" | "cat" | "copyfrom", ref: string, valor: string, txt: string) {
     if (d === "sec" || d === "cat") {
       const x = ckFind(ck, ref)!;
-      (x.e as unknown as Record<string, string>)[d] = fl.value;
+      (x.e as unknown as Record<string, string>)[d] = valor;
       x.arr.splice(x.arr.indexOf(x.e), 1);
       x.arr.push(x.e);
-      u.closed.delete(fl.value);
+      u.closed.delete(valor);
       flash.current = ref;
       render();
-      const txt = (fl as HTMLSelectElement).selectedOptions[0]?.text ?? "";
-      aviso(`«${x.e.name || "Sin nombre"}» pasó a ${fl.value ? `«${txt}»` : "sin sección"}.`);
+      aviso(`«${x.e.name || "Sin nombre"}» pasó a ${valor ? `«${txt}»` : "sin sección"}.`);
       return;
     }
-    if (d === "copyfrom" && fl.value) {
+    if (d === "copyfrom" && valor) {
       const m = ck.mot.find((x) => x.id === ref)!;
-      const src = ck.mot.find((x) => x.id === fl.value)!;
+      const src = ck.mot.find((x) => x.id === valor)!;
       const add = src.tr.filter((t) => !m.tr.includes(t));
       m.tr.push(...add);
       render(`#cb-${m.id}`);
@@ -880,14 +883,18 @@ export default function ChecklistView({ datos }: { datos: DatosChecklist }) {
   const ckSelSec = (e: { id: string }, k: "secM" | "secT" | "catP", secs: CkSec[], field: "sec" | "cat", val: string) => (
     <>
       <label htmlFor={`ss-${e.id}`}>{k === "catP" ? "Categoría" : "Sección"}</label>
-      <select className="ck-sel" id={`ss-${e.id}`} data-f={field} data-ref={e.id} value={val} onChange={onChange}>
-        <option value="">{k === "catP" ? "Sin categoría" : "Sin sección"}</option>
-        {secs.map((x) => (
-          <option key={x.id} value={x.id}>
-            {x.name || "Sin nombre"}
-          </option>
-        ))}
-      </select>
+      <SelectBuscable
+        id={`ss-${e.id}`}
+        claseCampo="ck-sel"
+        className="!bg-none"
+        valor={val}
+        opciones={[
+          { v: "", t: k === "catP" ? "Sin categoría" : "Sin sección" },
+          ...secs.map((x) => ({ v: x.id, t: x.name || "Sin nombre" })),
+        ]}
+        onChange={(v) => elegir(field, e.id, v, secs.find((x) => x.id === v)?.name || "Sin nombre")}
+        buscar={secs.length + 1 > 3}
+      />
     </>
   );
 
@@ -963,16 +970,15 @@ export default function ChecklistView({ datos }: { datos: DatosChecklist }) {
               <label className="sr" htmlFor={`cf-${m.id}`}>
                 Copiar los trabajos de otro motivo
               </label>
-              <select className="ck-sel" id={`cf-${m.id}`} data-f="copyfrom" data-ref={m.id} value="" onChange={onChange}>
-                <option value="">Copiar los de otro motivo…</option>
-                {ck.mot
-                  .filter((x) => x.id !== m.id)
-                  .map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name} ({x.tr.length})
-                    </option>
-                  ))}
-              </select>
+              <SelectBuscable
+                id={`cf-${m.id}`}
+                claseCampo="ck-sel"
+                className="!bg-none"
+                valor=""
+                placeholder="Copiar los de otro motivo…"
+                opciones={ck.mot.filter((x) => x.id !== m.id).map((x) => ({ v: x.id, t: `${x.name} (${x.tr.length})` }))}
+                onChange={(v) => elegir("copyfrom", m.id, v, "")}
+              />
             </div>
           </div>
         ) : null}

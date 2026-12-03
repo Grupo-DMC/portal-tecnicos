@@ -24,7 +24,10 @@ export default function Desplegable({
   useEffect(() => {
     if (!abierto) return;
     const fuera = (e: PointerEvent) => {
-      if (raiz.current && !raiz.current.contains(e.target as Node)) setAbierto(false);
+      const t = e.target as Element | null;
+      // Una lista flotante abierta desde adentro (va en un portal del body) no es «afuera».
+      if (t?.closest?.("[data-flotante]")) return;
+      if (raiz.current && !raiz.current.contains(t as Node)) setAbierto(false);
     };
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;

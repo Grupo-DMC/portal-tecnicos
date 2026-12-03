@@ -13,6 +13,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import DatePicker from "@/components/ui/DatePicker";
+import SelectBuscable from "@/components/ui/SelectBuscable";
+import SelectConAlta from "@/components/ui/SelectConAlta";
 import AvisoProblemas, { useAvisoProblemas } from "@/components/admin/AvisoProblemas";
 import AvisoAgenda, { useConflictosAgenda } from "@/components/admin/AvisoAgenda";
 import { crearVisitaAction } from "@/app/actions/admin";
@@ -252,6 +254,19 @@ export default function NuevaVisitaHoja({
     sucInicial ? String(sucInicial.id) : String(sucursales.find((s) => String(s.clienteId) === clienteInicial)?.id ?? "")
   );
   const sucElegida = ref.sucursales.find((s) => String(s.id) === sucursalId);
+  // Una sucursal recién creada desde acá puede caer fuera de la lista (por ejemplo,
+  // creada sin mall mientras se buscaba por mall): se deja elegible para no perderla.
+  const opcionesSuc = useMemo(() => {
+    const ops = listaSuc.map((s) => ({ v: String(s.id), t: nombreSucursal(s) }));
+    if (sucElegida && sucElegida.activo && !listaSuc.some((s) => s.id === sucElegida.id)) {
+      ops.push({ v: String(sucElegida.id), t: nombreSucursal(sucElegida) });
+    }
+    return ops;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `nombreSucursal` solo depende de `ref.clientes` y `porMall`
+  }, [listaSuc, sucElegida, ref.clientes, porMall]);
+  // El cliente al que se le crea una sucursal nueva: el elegido o, buscando por mall,
+  // el de la sucursal que ya está elegida (o el de la primera del mall).
+  const clienteParaAlta = porMall ? String(sucElegida?.clienteId ?? listaSuc[0]?.clienteId ?? "") : primero;
   const [tecnicoId, setTecnicoId] = useState(tecInicial);
   const [ayudanteId, setAyudanteId] = useState("");
   const [motivos, setMotivos] = useState<string[]>(() =>
@@ -413,7 +428,12 @@ export default function NuevaVisitaHoja({
       return;
     }
 
-    const suc = ref.sucursales.find((s) => String(s.id) === sucursalId)!;
+    const suc = ref.sucursales.find((s) => String(s.id) === sucursalId);
+    if (!suc) {
+      // Recién creada desde la lista: las referencias del servidor aún no la traen.
+      onAviso("La sucursal nueva todavía se está cargando. Intenta de nuevo en un momento.");
+      return;
+    }
     setGuardando(true);
     const res = await crearVisitaAction({
       clienteId: suc.clienteId,
@@ -482,31 +502,30 @@ export default function NuevaVisitaHoja({
                       Buscar por mall
                     </label>
                   </div>
-                  <select className="input" id="nvCliente" value={primero} onChange={(e) => cambiarPrimero(e.target.value)}>
-                    {(porMall ? malls.map((m) => ({ v: m.id, t: m.nombre })) : clientes.map((c) => ({ v: c.id, t: c.nombreFantasia }))).map((o) => (
-                      <option key={o.v} value={String(o.v)}>
-                        {o.t}
-                      </option>
-                    ))}
-                  </select>
+                  <SelectConAlta
+                    key={porMall ? "mall" : "cliente"}
+                    id="nvCliente"
+                    valor={primero}
+                    onChange={cambiarPrimero}
+                    opciones={(porMall ? malls.map((m) => ({ v: String(m.id), t: m.nombre })) : clientes.map((c) => ({ v: String(c.id), t: c.nombreFantasia })))}
+                    placeholder="Elige…"
+                    alta={porMall ? "mall" : "cliente"}
+                  />
                 </div>
                 <div className="fr">
                   <label htmlFor="nvSuc">Sucursal</label>
-                  <select
-                    className="input"
+                  <SelectConAlta
                     id="nvSuc"
                     title={nombreSucursal(sucElegida)}
-                    value={sucursalId}
-                    aria-invalid={errores.suc ? true : undefined}
-                    aria-describedby="nvSucMsg"
-                    onChange={(e) => elegirSucursal(e.target.value)}
-                  >
-                    {listaSuc.map((s) => (
-                      <option key={s.id} value={String(s.id)}>
-                        {nombreSucursal(s)}
-                      </option>
-                    ))}
-                  </select>
+                    valor={sucursalId}
+                    onChange={elegirSucursal}
+                    opciones={opcionesSuc}
+                    placeholder="Elige…"
+                    invalido={Boolean(errores.suc)}
+                    ariaDescribedby="nvSucMsg"
+                    alta="sucursal"
+                    clienteId={clienteParaAlta}
+                  />
                   <Msg id="nvSucMsg" texto={errores.suc} />
                 </div>
               </div>
@@ -517,45 +536,33 @@ export default function NuevaVisitaHoja({
               <div className="g2">
                 <div className="fr">
                   <label htmlFor="nvTec">Técnico</label>
-                  <select
-                    className="input"
+                  <SelectBuscable
                     id="nvTec"
-                    value={tecnicoId}
-                    onChange={(e) => {
-                      setTecnicoId(e.target.value);
+                    valor={tecnicoId}
+                    onChange={(v) => {
+                      setTecnicoId(v);
                       quitarError("ayu");
                     }}
-                  >
-                    {tecnicos.map((t) => (
-                      <option key={t.id} value={String(t.id)}>
-                        {t.nombreCompleto}
-                      </option>
-                    ))}
-                  </select>
+                    opciones={tecnicos.map((t) => ({ v: String(t.id), t: t.nombreCompleto }))}
+                    placeholder="Elige…"
+                  />
                   <Msg id="nvTecMsg" texto={errores.tec} />
                 </div>
                 <div className="fr">
                   <label htmlFor="nvAyu" title="Si van dos al local. Lo ve en su celular; el acta la llena el asignado.">
                     Ayudante <span className="opt">opcional</span>
                   </label>
-                  <select
-                    className="input"
+                  <SelectBuscable
                     id="nvAyu"
-                    value={ayudanteId}
-                    aria-invalid={errores.ayu ? true : undefined}
-                    aria-describedby="nvAyuMsg"
-                    onChange={(e) => {
-                      setAyudanteId(e.target.value);
+                    valor={ayudanteId}
+                    invalido={Boolean(errores.ayu)}
+                    ariaDescribedby="nvAyuMsg"
+                    onChange={(v) => {
+                      setAyudanteId(v);
                       quitarError("ayu");
                     }}
-                  >
-                    <option value="">Sin ayudante, va solo</option>
-                    {tecnicos.map((t) => (
-                      <option key={t.id} value={String(t.id)}>
-                        {t.nombreCompleto}
-                      </option>
-                    ))}
-                  </select>
+                    opciones={[{ v: "", t: "Sin ayudante, va solo" }, ...tecnicos.map((t) => ({ v: String(t.id), t: t.nombreCompleto }))]}
+                  />
                   <Msg id="nvAyuMsg" texto={errores.ayu} />
                 </div>
               </div>
@@ -688,15 +695,15 @@ export default function NuevaVisitaHoja({
                 <div className="opt-body">
                   <div className="fr">
                     <label htmlFor="nvPersona">Elegir de quienes ya firmaron</label>
-                    <select className="input" id="nvPersona" value={persona} onChange={(e) => elegirPersona(e.target.value)}>
-                      {personas.map((p) => (
-                        <option key={p.id} value={String(p.id)}>
-                          {p.nombre}
-                          {p.cargo ? `, ${p.cargo}` : ""}
-                        </option>
-                      ))}
-                      <option value="otra">Escribir otra persona</option>
-                    </select>
+                    <SelectBuscable
+                      id="nvPersona"
+                      valor={persona}
+                      onChange={elegirPersona}
+                      opciones={[
+                        ...personas.map((p) => ({ v: String(p.id), t: `${p.nombre}${p.cargo ? `, ${p.cargo}` : ""}` })),
+                        { v: "otra", t: "Escribir otra persona" },
+                      ]}
+                    />
                   </div>
                   <div className="g2">
                     <div className="fr">
@@ -712,14 +719,12 @@ export default function NuevaVisitaHoja({
                     </div>
                     <div className="fr">
                       <label htmlFor="nvCargo">Cargo</label>
-                      <select className="input" id="nvCargo" value={cargo} onChange={(e) => setCargo(e.target.value)}>
-                        <option value="">Sin cargo</option>
-                        {ref.cargos.map((c) => (
-                          <option key={c.id} value={c.nombre}>
-                            {c.nombre}
-                          </option>
-                        ))}
-                      </select>
+                      <SelectBuscable
+                        id="nvCargo"
+                        valor={cargo}
+                        onChange={setCargo}
+                        opciones={[{ v: "", t: "Sin cargo" }, ...ref.cargos.map((c) => ({ v: c.nombre, t: c.nombre }))]}
+                      />
                     </div>
                     <div className="fr">
                       <label htmlFor="nvRut">RUT</label>

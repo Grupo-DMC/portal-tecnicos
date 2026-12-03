@@ -119,7 +119,9 @@ for (const ancho of [390, 1440]) {
       test.setTimeout(180_000);
       const { png, webm } = await medios(browser);
       const consola: string[] = [];
-      page.on("console", (m) => (m.type() === "warning" || m.type() === "error") && consola.push(m.text()));
+      // Con la URL: el texto de un 404 de Chrome no la trae, y sin ella el filtro de
+      // abajo no reconoce los `/_vercel/*` de Analytics, que fuera de Vercel no existen.
+      page.on("console", (m) => (m.type() === "warning" || m.type() === "error") && consola.push(`${m.text()} ${m.location().url}`));
       await entrar(page, "tecnico");
 
       // Iniciar una visita de hoy abre el formulario.
@@ -219,13 +221,14 @@ for (const ancho of [390, 1440]) {
       await hoja.getByRole("button", { name: "Reagendar" }).click();
       await expect(hoja.getByText("Elige la nueva fecha.")).toBeVisible();
       await hoja.locator("#trFecha").click();
-      const dp = hoja.getByRole("dialog", { name: "Elegir fecha" });
+      // El calendario va en una capa flotante sobre `body` (Flotante), no dentro de la hoja.
+      const dp = page.getByRole("dialog", { name: "Elegir fecha" });
       // Los días anteriores a hoy, deshabilitados.
       const ayer = new Date(Date.now() - 864e5);
       if (ayer.getMonth() === new Date().getMonth()) {
         await expect(dp.locator(`[data-dpd$="-${String(ayer.getDate()).padStart(2, "0")}"]`).first()).toBeDisabled();
       }
-      await dp.getByRole("button", { name: "Mañana" }).click();
+      await dp.getByRole("button", { name: "Mañana", exact: true }).click();
       await expect(dp.locator(".dp-d.sel")).toBeFocused();
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("Enter");
@@ -248,8 +251,9 @@ for (const ancho of [390, 1440]) {
       await page.goto("/tecnico/visitas");
       await page.getByRole("button", { name: "Agregar visita" }).click();
       const hoja = page.getByRole("dialog", { name: "Agregar visita" });
-      await expect(hoja.locator("#taCli")).toBeFocused();
-      await hoja.locator("#taCli").selectOption({ label: "Cliente E2E" });
+      // Cliente es un selector buscable: se escribe para filtrar y se toca la opción.
+      await hoja.locator("#taCli").fill("Cliente E2E");
+      await page.getByRole("option", { name: "Cliente E2E" }).click();
       await hoja.locator(".mot-opt", { hasText: "Visita preventiva" }).click();
       await hoja.getByRole("button", { name: "Agregar visita" }).click();
       await expect(page).toHaveURL(/\/tecnico\/visita\/V-\d{4}-\d{5}$/);

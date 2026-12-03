@@ -1,5 +1,6 @@
 "use client";
 import Espera from "@/components/ui/Espera";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 
 import { useState, useTransition } from "react";
 import { guardarAvisosCuentaAction } from "@/app/actions/notificaciones";
@@ -98,19 +99,13 @@ export default function AvisosCuenta({ datos, aviso }: { datos: DatosAvisosCuent
           </label>
           <div className="field">
             <label htmlFor="av-hora">Hora del resumen diario</label>
-            <select
+            <SelectBuscable
               id="av-hora"
-              className="input"
-              value={ajustes.horaResumen}
+              valor={String(ajustes.horaResumen)}
+              opciones={Array.from({ length: 24 }, (_, h) => ({ v: String(h), t: `${String(h).padStart(2, "0")}:00` }))}
               disabled={!ajustes.activo}
-              onChange={(e) => setAjustes((a) => ({ ...a, horaResumen: Number(e.target.value) }))}
-            >
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>
-                  {String(h).padStart(2, "0")}:00
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setAjustes((a) => ({ ...a, horaResumen: Number(v) }))}
+            />
           </div>
         </div>
 
@@ -140,18 +135,14 @@ export default function AvisosCuenta({ datos, aviso }: { datos: DatosAvisosCuent
                       <tr key={t.clave} className="border-t border-[var(--color-divider-faint)]">
                         <td className="py-2 pr-3">{t.label}</td>
                         <td className="py-2 pr-3">
-                          <select
-                            className="input min-h-8 py-1"
-                            aria-label={`Campanita: ${t.label}`}
-                            value={f.nivel}
-                            onChange={(e) => cambiar(t.clave, { nivel: e.target.value as NivelAviso })}
-                          >
-                            {(Object.keys(NIVEL) as NivelAviso[]).map((n) => (
-                              <option key={n} value={n}>
-                                {NIVEL[n]}
-                              </option>
-                            ))}
-                          </select>
+                          <SelectBuscable
+                            className="min-h-8 py-1"
+                            ariaLabel={`Campanita: ${t.label}`}
+                            valor={f.nivel}
+                            opciones={(Object.keys(NIVEL) as NivelAviso[]).map((n) => ({ v: n, t: NIVEL[n] }))}
+                            onChange={(v) => cambiar(t.clave, { nivel: v as NivelAviso })}
+                            buscar={false}
+                          />
                         </td>
                         <td className="py-2 pr-3 text-center">
                           <input
@@ -162,19 +153,15 @@ export default function AvisosCuenta({ datos, aviso }: { datos: DatosAvisosCuent
                           />
                         </td>
                         <td className="py-2">
-                          <select
-                            className="input min-h-8 py-1"
-                            aria-label={`Correo: ${t.label}`}
-                            value={f.correo}
+                          <SelectBuscable
+                            className="min-h-8 py-1"
+                            ariaLabel={`Correo: ${t.label}`}
+                            valor={f.correo}
+                            opciones={(Object.keys(CORREO) as ModoCorreo[]).map((m) => ({ v: m, t: CORREO[m] }))}
                             disabled={!ajustes.activo}
-                            onChange={(e) => cambiar(t.clave, { correo: e.target.value as ModoCorreo })}
-                          >
-                            {(Object.keys(CORREO) as ModoCorreo[]).map((m) => (
-                              <option key={m} value={m}>
-                                {CORREO[m]}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(v) => cambiar(t.clave, { correo: v as ModoCorreo })}
+                            buscar={false}
+                          />
                         </td>
                       </tr>
                     );

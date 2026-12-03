@@ -4,7 +4,7 @@
 // (renderSucursales, suMatch, suFillFilters, suS, SU_F0). Filtra y pagina el
 // servidor (listaSucursalesAction), de a 20.
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { useAtajoBuscar, useBusquedaServidor } from "@/lib/ui/busqueda";
 import { useRecordado } from "@/lib/ui/filtro-recordado";
 import { SkFilas } from "@/components/ui/Skeleton";
@@ -18,6 +18,7 @@ import { puede, useReferencias } from "@/lib/ui/referencias";
 import { REGIONES, regionCorta } from "@/lib/ui/regiones";
 import { FILTRO_SUCURSALES_INICIAL, POR_PAGINA_SUCURSALES, type FiltroSucursales } from "@/lib/ui/sucursales";
 import type { IndicadoresSucursales, OpcionesFiltroSucursales, PaginaSucursales } from "@/lib/data/sucursales-ficha";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import SucursalHoja from "./SucursalHoja";
 import AltaMasivaHoja from "./AltaMasivaHoja";
 import { ICS, corto } from "./comun";
@@ -68,7 +69,6 @@ export default function SucursalesView({
   const [version, setVersion] = useState(0);
   const [hoja, setHoja] = useState<{ tipo: "suc"; id: number | null } | { tipo: "masiva" } | null>(null);
   const buscador = useRef<HTMLInputElement>(null);
-  const primerFiltro = useRef<HTMLSelectElement>(null);
 
   // Cada cambio pide la página al servidor; la búsqueda espera 250 ms y aborta el pedido anterior (lib/ui/busqueda).
   const { datos, lento } = useBusquedaServidor({
@@ -87,12 +87,6 @@ export default function SucursalesView({
 
   // «/» lleva al buscador, como en la demo.
   useAtajoBuscar(buscador, !hoja);
-
-  useEffect(() => {
-    if (panel) primerFiltro.current?.focus();
-    // Solo al abrir el panel.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel !== null]);
 
   const crear = puede(ref, "sucursales.crear");
   const editar = puede(ref, "sucursales.editar");
@@ -156,20 +150,16 @@ export default function SucursalesView({
       <span className="pv-k-n">{n}</span>
     </button>
   );
-  const sel = (id: string, key: keyof Filtros, opts: [string, string][], refSel?: React.Ref<HTMLSelectElement>) => (
-    <select
-      className="input"
+  // Toda lista se filtra escribiendo; solo las de 3 opciones o menos (Todas/Sí/No) son un desplegable puro.
+  const sel = (id: string, key: keyof Filtros, opts: [string, string][]) => (
+    <SelectBuscable
       id={id}
-      ref={refSel}
-      value={panel?.[key] ?? ""}
-      onChange={(e) => setPanel((p) => (p ? { ...p, [key]: e.target.value } : p))}
-    >
-      {opts.map(([v, t]) => (
-        <option key={v} value={v}>
-          {t}
-        </option>
-      ))}
-    </select>
+      valor={panel?.[key] ?? ""}
+      opciones={opts.map(([v, t]) => ({ v, t }))}
+      onChange={(v) => setPanel((p) => (p ? { ...p, [key]: v } : p))}
+      buscar={opts.length > 3}
+      placeholder="Escribe para filtrar..."
+    />
   );
   const suHoja = hoja?.tipo === "suc" ? (hoja.id === null ? null : (ref.sucursales.find((s) => s.id === hoja.id) ?? null)) : null;
 
@@ -243,7 +233,7 @@ export default function SucursalesView({
             <div className="v-fgrid su-fgrid">
               <div className="fr">
                 <label htmlFor="sfCliente">Cliente</label>
-                {sel("sfCliente", "cliente", [["", "Todos"], ...opciones.clientes.map((c): [string, string] => [String(c.id), c.nombre])], primerFiltro)}
+                {sel("sfCliente", "cliente", [["", "Todos"], ...opciones.clientes.map((c): [string, string] => [String(c.id), c.nombre])])}
               </div>
               <div className="fr">
                 <label htmlFor="sfMall">Mall</label>

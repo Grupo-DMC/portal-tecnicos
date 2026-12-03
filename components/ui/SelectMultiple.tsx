@@ -106,7 +106,7 @@ export default function SelectMultiple({
       {abierto ? (
         <CapaFlotante>
         <div ref={panel} style={estilo} className="flex flex-col bg-[var(--color-bg)] border border-[var(--color-line)] rounded-[14px] shadow-[0_6px_18px_rgba(0,0,0,.18)]">
-          {opciones.length >= 7 ? (
+          {opciones.length > 0 ? (
             <input
               autoFocus
               value={texto}

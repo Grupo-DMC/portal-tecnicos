@@ -242,7 +242,7 @@ describe("formulario de mall (#mMall)", () => {
     await escribir(u, "Nombre del mall", "Mall Nuevo");
     await escribir(u, "Dirección", "Av. Siempre Viva 742");
     await escribir(u, "Comuna", "Temuco");
-    expect((within(dialogo()).getByLabelText("Región") as HTMLSelectElement).value).toBe("La Araucanía");
+    expect((within(dialogo()).getByLabelText("Región") as HTMLInputElement).value).toBe("La Araucanía");
     await u.click(within(dialogo()).getByRole("button", { name: "Crear mall" }));
     await waitFor(() => expect(acciones.guardarMallAction).toHaveBeenCalledTimes(1));
     expect(acciones.guardarMallAction).toHaveBeenCalledWith(null, {
@@ -294,7 +294,8 @@ describe("crear un local desde las tiendas del mall", () => {
       sucursales: [sucursal({ id: 11, nombre: "Calle Uno", mallId: null })] as never,
     });
     // Una tienda pendiente por agregar, que tiene que sobrevivir al ir y volver.
-    await u.selectOptions(within(dialogo()).getByLabelText("Agregar tienda"), "11");
+    await u.click(within(dialogo()).getByLabelText("Agregar tienda"));
+    await u.click(screen.getByRole("option", { name: "Calle Uno" }));
     expect(within(dialogo()).getByText("Se agrega al guardar")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: /Crear uno nuevo en este mall/ }));
     const nueva = dialogo();
@@ -374,7 +375,8 @@ describe("Nueva y Editar sucursal (#mSuc)", () => {
 
   it("con mall, la ubicación y el nombre quedan bloqueados y propuestos", async () => {
     const u = abrir();
-    await u.selectOptions(within(dialogo()).getByLabelText(/^Mall/), "5");
+    await u.click(within(dialogo()).getByLabelText(/^Mall/));
+    await u.click(screen.getByRole("option", { name: "Mall Plaza Norte" }));
     expect(within(dialogo()).getByLabelText("Nombre de la sucursal")).toHaveValue("Marca Uno, Mall Plaza Norte");
     expect(within(dialogo()).getByLabelText("Nombre de la sucursal")).toHaveAttribute("readonly");
     expect(within(dialogo()).getByLabelText("Dirección")).toHaveAttribute("readonly");
@@ -385,7 +387,8 @@ describe("Nueva y Editar sucursal (#mSuc)", () => {
   it("al editar se puede mover de cliente", async () => {
     const u = abrir(sucursal());
     expect(within(dialogo()).getByRole("heading", { name: "Editar sucursal" })).toBeInTheDocument();
-    await u.selectOptions(within(dialogo()).getByLabelText("Cliente"), "2");
+    await u.click(within(dialogo()).getByLabelText("Cliente"));
+    await u.click(screen.getByRole("option", { name: "Dos" }));
     await u.click(within(dialogo()).getByRole("button", { name: "Guardar cambios" }));
     await waitFor(() => expect(acciones.guardarSucursalAction).toHaveBeenCalledWith(10, expect.objectContaining({ clienteId: 2, marcaId: 3 })));
     expect(alGuardar).toHaveBeenCalledWith("Tienda Centro actualizada.", expect.anything());
@@ -422,7 +425,7 @@ describe("alta masiva (#mSucMass)", () => {
     await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
     await u.click(screen.getByRole("button", { name: /Agregar otra sucursal/ }));
     expect(screen.getByRole("button", { name: "Crear 3 sucursales" })).toBeInTheDocument();
-    expect(d().getAllByLabelText("Cliente")[2]).toHaveValue("2");
+    expect(d().getAllByLabelText("Cliente")[2]).toHaveValue("Dos");
     expect(d().getAllByRole("button", { expanded: false })).toHaveLength(2);
     expect(document.activeElement).toBe(d().getAllByLabelText("Nombre de la sucursal")[2]);
     expect(screen.getByText("0 de 3 listas")).toBeInTheDocument();
@@ -471,5 +474,72 @@ describe("alta masiva (#mSucMass)", () => {
     await waitFor(() => expect(alAviso).toHaveBeenCalledWith("No se creó ninguna. Sucursal 1: Ese código ya lo usa otra sucursal."));
     expect(screen.getByText("Ese código ya lo usa otra sucursal.")).toBeInTheDocument();
     expect(alCrear).not.toHaveBeenCalled();
+  });
+});
+
+describe("desplegables de los formularios de maestros", () => {
+  const clientes = [cliente(), cliente({ id: 2, nombreFantasia: "Dos", rut: "76.000.000-0" })];
+  const marcas = [...MARCAS, { id: 4, clienteId: 1, nombre: "Otra Marca", activo: true }];
+  const abrirSucursal = (permisos: string[]) => {
+    const u = userEvent.setup();
+    pintar(<SucursalHoja sucursal={null} clienteInicial={1} onCerrar={() => {}} onGuardado={vi.fn()} />, {
+      permisos,
+      clientes: clientes as never,
+      marcas: marcas as never,
+      malls: [mall()] as never,
+      sucursales: [sucursal()] as never,
+    });
+    return u;
+  };
+
+  it("se filtran escribiendo: cliente, región y mall", async () => {
+    const u = abrirSucursal(PERMISOS("sucursales"));
+    await u.click(within(dialogo()).getByLabelText("Cliente"));
+    await u.keyboard("do");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Dos"]);
+    await u.keyboard("{Escape}");
+    await u.click(within(dialogo()).getByLabelText("Región"));
+    await u.keyboard("arau");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["La Araucanía"]);
+    await u.keyboard("{Escape}");
+    await u.click(within(dialogo()).getByLabelText(/^Mall/));
+    await u.keyboard("plaza");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Mall Plaza Norte"]);
+  });
+
+  it("sin permiso de crear marcas, la lista de marcas no ofrece «Agregar marca nueva»", async () => {
+    const sin = abrirSucursal(PERMISOS("sucursales"));
+    await sin.click(within(dialogo()).getByLabelText("Marca"));
+    expect(screen.queryByRole("option", { name: /Agregar marca nueva/ })).toBeNull();
+  });
+
+  it("al crear una marca desde la sucursal, se crea para el cliente elegido y queda puesta", async () => {
+    acciones.guardarMarcaAction.mockResolvedValue({ ok: true, id: 77 });
+    const u = abrirSucursal([...PERMISOS("sucursales"), "marcas.crear"]);
+    await u.click(within(dialogo()).getByLabelText("Marca"));
+    await u.keyboard("Marca Fresca");
+    await u.click(screen.getByRole("option", { name: /Agregar marca nueva «Marca Fresca»/ }));
+    const alta = await screen.findByRole("dialog", { name: "Nueva marca" });
+    await u.click(within(alta).getByRole("button", { name: "Crear marca" }));
+    await waitFor(() => expect(acciones.guardarMarcaAction).toHaveBeenCalledWith(null, expect.objectContaining({ clienteId: 1, nombre: "Marca Fresca" })));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nueva marca" })).toBeNull());
+    expect(within(dialogo()).getByLabelText("Marca")).toHaveValue("Marca Fresca");
+  });
+
+  it("cliente y mall también cierran con su opción de alta; la marca sin cliente no la tiene habilitada", async () => {
+    const u = abrirSucursal([...PERMISOS("sucursales"), "clientes.crear", "malls.crear"]);
+    await u.click(within(dialogo()).getByLabelText("Cliente"));
+    expect(screen.getByRole("option", { name: /Agregar cliente nuevo/ })).toBeInTheDocument();
+    await u.keyboard("{Escape}");
+    await u.click(within(dialogo()).getByLabelText(/^Mall/));
+    expect(screen.getByRole("option", { name: /Agregar mall nuevo/ })).toBeInTheDocument();
+  });
+
+  it("las listas fijas de pocas opciones no se escriben; la región bloqueada por el mall sigue inhabilitada", async () => {
+    const u = abrirSucursal(PERMISOS("sucursales"));
+    expect(within(dialogo()).getByLabelText(/Es remota/)).toHaveAttribute("readonly");
+    await u.click(within(dialogo()).getByLabelText(/^Mall/));
+    await u.click(screen.getByRole("option", { name: "Mall Plaza Norte" }));
+    expect(within(dialogo()).getByLabelText("Región")).toBeDisabled();
   });
 });

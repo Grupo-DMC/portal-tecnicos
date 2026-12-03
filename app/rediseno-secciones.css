@@ -1859,8 +1859,16 @@ button.tp-card{width:100%;border:1px solid var(--line);font:inherit;text-align:l
 .dmc .cl-strip .cl-k.pv-kpi::after{content:"→";position:absolute;right:16px;top:16px;color:#C9BFCE;transition:transform .15s,color .15s}
 .dmc .cl-strip .cl-k.pv-kpi:hover::after{color:var(--purple);transform:translateX(2px)}
 .dmc .cl-sort select.input{min-height:0;height:36px;width:auto;padding:0 8px;font-size:.8125rem}
+/* Lo mismo para el selector buscable (SelectBuscable), que es un input: el ancho lo
+   pone cada pantalla, y el campo se encoge si la barra no alcanza (320 px). */
+.dmc .cl-sort{min-width:0}
+.dmc .cl-sort input.input[role="combobox"]{min-height:0;height:36px;max-width:100%;padding-top:0;padding-bottom:0;padding-left:8px;font-size:.8125rem;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
 /* Malls (panel-operacion.html › .ma-): lo que la demo tiene global y aquí se pisa. */
 .dmc .su-strip .cl-k.pv-kpi::after{content:"→";position:absolute;right:16px;top:16px;color:#C9BFCE;transition:transform .15s,color .15s}
 .dmc .su-strip .cl-k.pv-kpi:hover::after{color:var(--purple);transform:translateX(2px)}
 @media (max-width:760px){.dmc .v-actions:has(#maNewBtn){width:100%}.dmc #maNewBtn{flex:1}}
 @media (max-width:760px){.dmc .v-actions:has(#suNewBtn){width:100%}.dmc #suNewBtn{flex:1}}
+
+/* Alta rápida desde un selector (SelectConAlta): el diálogo se abre en un portal sobre la hoja o el
+   diálogo donde está el selector (.sd-ov = 60), por debajo de Confirmar (70) y de las listas flotantes (140). */
+.alta-rapida > .dmc.sd-ov{z-index:65}

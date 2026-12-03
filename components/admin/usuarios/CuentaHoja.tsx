@@ -3,6 +3,7 @@
 // «Nuevo usuario» / «Editar usuario»: #mUsr de panel-operacion.html.
 
 import { useMemo, useState, type FormEvent } from "react";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { guardarUsuarioAction } from "@/app/actions/maestros";
 import { generarClave } from "@/lib/ui/clave";
 import { rolDelPanel, tieneRolTecnico } from "@/lib/roles";
@@ -192,43 +193,41 @@ export default function CuentaHoja({
                   También es técnico
                 </label>
               </div>
-              <select className="input" id="uaRole" value={acceso} disabled={propia}
-                onChange={(e) => {
-                  setAcceso(e.target.value);
+              <SelectBuscable
+                id="uaRole"
+                valor={acceso}
+                disabled={propia}
+                opciones={[
+                  { v: SIN_PANEL, t: "Sin panel: solo técnico (celular)" },
+                  { v: ADMIN, t: "Administrador" },
+                  ...roles.map((r) => ({ v: `${PREFIJO}${r.id}`, t: r.nombre })),
+                ]}
+                onChange={(v) => {
+                  setAcceso(v);
                   // Sin panel la cuenta es de técnico: la casilla queda marcada aunque después se elija un rol.
-                  if (e.target.value === SIN_PANEL) setTecOn(true);
+                  if (v === SIN_PANEL) setTecOn(true);
                 }}
-              >
-                <option value={SIN_PANEL}>Sin panel: solo técnico (celular)</option>
-                <option value={ADMIN}>Administrador</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={`${PREFIJO}${r.id}`}>
-                    {r.nombre}
-                  </option>
-                ))}
-              </select>
+                buscar={roles.length + 2 > 3}
+              />
               <p className="hint" id="uaRoleHint">
                 {hint}
               </p>
             </div>
             <div className="fr" id="uaTecBox" hidden={!conTecnico}>
               <label htmlFor="uaTecSel">Técnico vinculado</label>
-              <select
-                className="input"
+              <SelectBuscable
                 id="uaTecSel"
-                value={tecId}
-                onChange={(e) => setTecId(e.target.value)}
-                aria-invalid={err.tec ? true : undefined}
-                aria-describedby={err.tec ? "uaTecMsg" : undefined}
-              >
-                <option value="">Elige el técnico…</option>
-                {tecnicos.map((t) => (
-                  <option key={t.id} value={t.id} disabled={usados.has(t.id)}>
-                    {nombreCorto(t)}
-                    {usados.has(t.id) ? " (ya tiene cuenta)" : !t.activo ? " (inactivo)" : ""}
-                  </option>
-                ))}
-              </select>
+                valor={tecId}
+                onChange={setTecId}
+                placeholder="Elige el técnico…"
+                opciones={tecnicos.map((t) => ({
+                  v: String(t.id),
+                  t: `${nombreCorto(t)}${usados.has(t.id) ? " (ya tiene cuenta)" : !t.activo ? " (inactivo)" : ""}`,
+                  d: usados.has(t.id),
+                }))}
+                invalido={!!err.tec}
+                ariaDescribedby={err.tec ? "uaTecMsg" : undefined}
+              />
               <Msg id="uaTecMsg" texto={err.tec} />
             </div>
           </section>

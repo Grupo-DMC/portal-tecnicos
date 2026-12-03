@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import sql from "mssql";
 import { BASE_E2E, configBd } from "./base";
-import { entrarComo } from "./ayuda";
+import { elegir, entrarComo } from "./ayuda";
 import { T } from "@/lib/db/esquema";
 
 // Clientes (panel-operacion.html › section[data-view="clientes"] y [data-view="cliente"]):
@@ -159,12 +159,12 @@ test.describe("Clientes · lista", () => {
   test("ordena por locales, nombre y última visita, y pagina de a 25", async ({ page }) => {
     await lista(page);
     await expect(filas(page).first()).toContainText(VOL.fant); // Más locales: 12
-    await page.locator("#clSort").selectOption("nombre");
+    await elegir(page, "#clSort", "Nombre A–Z");
     const nombres = await filas(page).locator(".cl-name").allInnerTexts();
     expect(nombres).toEqual([...nombres].sort((a, b) => a.localeCompare(b, "es")));
-    await page.locator("#clSort").selectOption("visita");
+    await elegir(page, "#clSort", "Última visita");
     await expect(filas(page).first()).toContainText(VOL.fant); // Completada ayer
-    await page.locator("#clSort").selectOption("locales");
+    await elegir(page, "#clSort", "Más locales");
 
     await tab(page, "Todos").click();
     const total = Number(await tab(page, "Todos").locator(".num").innerText());
@@ -175,7 +175,7 @@ test.describe("Clientes · lista", () => {
     await expect(page.locator("#clPager > .num")).toHaveText(`26–${Math.min(50, total)} de ${total}`);
     await page.getByRole("button", { name: "Página anterior" }).click();
     await expect(page.locator("#clPager > .num")).toHaveText(`1–25 de ${total}`);
-    await expect(page.locator("#clPager select")).toHaveCount(0);
+    await expect(page.locator("#clPager").locator("select, [role=combobox]")).toHaveCount(0);
   });
 
   test("toda la fila abre la ficha", async ({ page }) => {
@@ -249,7 +249,7 @@ test.describe("Clientes · ficha", () => {
     await expect(page.locator("#cdHPager .v-pager-btns .num")).toHaveText(/^1 \/ /);
     await page.locator("#cdQ").fill("nada que calce");
     await expect(page.locator("#cdHRows .v-empty")).toHaveText("No hay visitas con esa búsqueda.");
-    await expect(page.locator("#cdHPager select")).toHaveCount(0);
+    await expect(page.locator("#cdHPager").locator("select, [role=combobox]")).toHaveCount(0);
   });
 
   test("Ver las 12 tiendas y Ver solo las 10", async ({ page }) => {

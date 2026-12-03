@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import sql from "mssql";
 import { BASE_E2E, configBd } from "./base";
-import { entrarComo } from "./ayuda";
+import { entrarComo, opcionesDe } from "./ayuda";
 import { T } from "@/lib/db/esquema";
 
 // Checklist (panel-operacion.html › section[data-view="checklist"]): las 8 pestañas, el celular «Así lo ve
@@ -110,7 +110,8 @@ test("Checklist: igual a la demo, se edita, valida, guarda y lo usa el resto del
 
   const motivo = () => fila(page, "E2E CK Motivo").first();
   await test.step("Trabajos del motivo: copiar, crear, quitar («Quedó sin motivo…») y agregar con el teclado", async () => {
-    await motivo().locator('select[data-f="copyfrom"]').selectOption({ label: "Visita preventiva (1)" });
+    await motivo().getByRole("combobox", { name: "Copiar los trabajos de otro motivo" }).click();
+    await page.getByRole("option", { name: "Visita preventiva (1)" }).click();
     await expect(motivo().locator(".ck-list .ck-row")).toHaveCount(1);
     await motivo().getByRole("button", { name: "Crear trabajo nuevo" }).click();
     await expect(nombreEnfocado(page)).toHaveCount(1);
@@ -298,7 +299,7 @@ test("Checklist: igual a la demo, se edita, valida, guarda y lo usa el resto del
     await expect(page.locator("#nvMot")).toContainText("E2E CK Motivo");
     await page.goto("/admin/problemas");
     await page.getByRole("button", { name: /^Filtros/ }).click();
-    await expect(page.locator("#fp-estado")).toContainText("E2E CK Estado");
+    expect((await opcionesDe(page, "#fp-estado")).map((o) => o.texto)).toContain("E2E CK Estado");
   });
 
   await test.step("A 1100 px el celular se muestra con «Ver como el técnico»", async () => {

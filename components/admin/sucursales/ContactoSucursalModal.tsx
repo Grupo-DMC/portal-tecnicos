@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { agregarContactoSucursalAction } from "@/app/actions/sucursales";
 import { Capa, Msg, correoValido, telFmt } from "@/components/admin/usuarios/comun";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { plural } from "@/lib/ui/plural";
 import { useReferencias } from "@/lib/ui/referencias";
 import { REGIONES, regionDeLista } from "@/lib/ui/regiones";
@@ -195,33 +196,26 @@ export default function ContactoSucursalModal({
                       </div>
                       <div className="fr">
                         <label htmlFor={`scr-s${i}`}>Vale para</label>
-                        <select
-                          className="input"
+                        <SelectBuscable
                           id={`scr-s${i}`}
-                          value={r.scope}
-                          onChange={(e) => {
-                            const scope = e.target.value as AlcanceTipo;
+                          valor={r.scope}
+                          onChange={(v) => {
+                            const scope = v as AlcanceTipo;
                             cambiarRol(r.uid, { scope, target: objetivo(scope) });
                           }}
-                        >
-                          {SCOPES.map(([k, l]) => (
-                            <option key={k} value={k}>
-                              {l}
-                            </option>
-                          ))}
-                        </select>
+                          opciones={SCOPES.map(([k, l]) => ({ v: k, t: l }))}
+                        />
                       </div>
                     </div>
                     <div className="scn-row">
                       <div className="fr">
                         <label htmlFor={`scr-t${i}`}>{lbl}</label>
-                        <select className="input" id={`scr-t${i}`} value={r.target} onChange={(e) => cambiarRol(r.uid, { target: e.target.value })}>
-                          {opciones(r.scope).map(([v, l]) => (
-                            <option key={v} value={v}>
-                              {l}
-                            </option>
-                          ))}
-                        </select>
+                        <SelectBuscable
+                          id={`scr-t${i}`}
+                          valor={r.target}
+                          onChange={(target) => cambiarRol(r.uid, { target })}
+                          opciones={opciones(r.scope).map(([v, l]) => ({ v, t: l }))}
+                        />
                       </div>
                       {roles.length > 1 ? (
                         <button className="link" type="button" onClick={() => setRoles((rs) => rs.filter((x) => x.uid !== r.uid))}>

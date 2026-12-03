@@ -1,5 +1,6 @@
 "use client";
 import Espera from "@/components/ui/Espera";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 
 // «Estado o tipo» de un problema. Al resolverlo se pregunta en qué visita se resolvió.
 
@@ -76,31 +77,26 @@ export default function CambiarProblema({
     <form className="pb-cs" onSubmit={enviar}>
       <div className="fr">
         <label htmlFor={`ce-${p.id}`}>Estado</label>
-        <select
+        <SelectBuscable
           id={`ce-${p.id}`}
-          className="input"
-          value={estado}
-          onChange={(e) => {
-            setEstado(e.target.value as EstadoProblema);
+          valor={estado}
+          opciones={opcionesEstado.map((e) => ({ v: e.codigo, t: e.nombre }))}
+          onChange={(v) => {
+            setEstado(v as EstadoProblema);
             setPreguntando(false);
           }}
-        >
-          {opcionesEstado.map((e) => (
-            <option key={e.codigo} value={e.codigo}>
-              {e.nombre}
-            </option>
-          ))}
-        </select>
+          buscar={opcionesEstado.length > 3}
+        />
       </div>
       <div className="fr">
         <label htmlFor={`ct-${p.id}`}>Tipo de falla</label>
-        <select id={`ct-${p.id}`} className="input" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-          {opcionesTipo.map((t) => (
-            <option key={t.codigo} value={t.codigo}>
-              {t.nombre}
-            </option>
-          ))}
-        </select>
+        <SelectBuscable
+          id={`ct-${p.id}`}
+          valor={tipo}
+          opciones={opcionesTipo.map((t) => ({ v: t.codigo, t: t.nombre }))}
+          onChange={setTipo}
+          buscar={opcionesTipo.length > 3}
+        />
       </div>
       <div className="fr">
         <label htmlFor={`cn-${p.id}`}>Nota del cambio (opcional)</label>
@@ -116,15 +112,18 @@ export default function CambiarProblema({
       {preguntando ? (
         <div className="fr">
           <label htmlFor={`cv-${p.id}`}>¿En qué visita se resolvió?</label>
-          <select id={`cv-${p.id}`} className="input" value={visita} onChange={(e) => setVisita(e.target.value)}>
-            <option value="">Ninguna en particular</option>
-            {visitas.map((v) => (
-              <option key={v.folio} value={v.folio}>
-                {v.folio} · {fechaCL(v.fecha)} · {v.tecnico}
-                {p.agenda?.folio === v.folio ? " · agendada para resolverlo" : ""}
-              </option>
-            ))}
-          </select>
+          <SelectBuscable
+            id={`cv-${p.id}`}
+            valor={visita}
+            opciones={[
+              { v: "", t: "Ninguna en particular" },
+              ...visitas.map((v) => ({
+                v: v.folio,
+                t: `${v.folio} · ${fechaCL(v.fecha)} · ${v.tecnico}${p.agenda?.folio === v.folio ? " · agendada para resolverlo" : ""}`,
+              })),
+            ]}
+            onChange={setVisita}
+          />
         </div>
       ) : null}
       <button type="submit" className="btn-pri sm" disabled={guardando}>

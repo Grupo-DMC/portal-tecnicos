@@ -21,6 +21,7 @@ import { regionCorta } from "@/lib/ui/regiones";
 import { POR_PAGINA_HISTORIAL_SUCURSAL } from "@/lib/ui/sucursales";
 import type { FichaSucursal, PaginaHistorialSucursal } from "@/lib/data/sucursales-ficha";
 import type { Cliente, EstadoVisita, Sucursal } from "@/lib/types";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import SucursalHoja from "./SucursalHoja";
 import ContactoSucursalModal from "./ContactoSucursalModal";
 import { ICS, corto } from "./comun";
@@ -419,41 +420,29 @@ export default function SucursalFicha({
                 </label>
                 <label className="cl-sort">
                   <span className="sr">Estado</span>
-                  <select
-                    className="input sm"
+                  <SelectBuscable
                     id="sdEst"
-                    value={estado}
-                    onChange={(e) => {
-                      setEstado(e.target.value as EstadoVisita | "");
+                    valor={estado}
+                    opciones={[{ v: "", t: "Todos los estados" }, ...ORDEN_EST.map((k) => ({ v: k, t: CD_EST[k].l }))]}
+                    onChange={(v) => {
+                      setEstado(v as EstadoVisita | "");
                       setPagina(1);
                     }}
-                  >
-                    <option value="">Todos los estados</option>
-                    {ORDEN_EST.map((k) => (
-                      <option key={k} value={k}>
-                        {CD_EST[k].l}
-                      </option>
-                    ))}
-                  </select>
+                    className="w-[11.5rem]!"
+                  />
                 </label>
                 <label className="cl-sort">
                   <span className="sr">Año</span>
-                  <select
-                    className="input sm"
+                  <SelectBuscable
                     id="sdAnio"
-                    value={anio || ""}
-                    onChange={(e) => {
-                      setAnio(Number(e.target.value) || 0);
+                    valor={anio ? String(anio) : ""}
+                    opciones={[{ v: "", t: "Todos los años" }, ...f.anios.map((y) => ({ v: String(y), t: String(y) }))]}
+                    onChange={(v) => {
+                      setAnio(Number(v) || 0);
                       setPagina(1);
                     }}
-                  >
-                    <option value="">Todos los años</option>
-                    {f.anios.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
+                    className="w-[9.5rem]!"
+                  />
                 </label>
               </div>
               <div className="v-table-wrap" aria-busy={lento}>

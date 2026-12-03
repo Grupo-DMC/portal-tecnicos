@@ -10,8 +10,9 @@ import { Capa } from "@/components/admin/usuarios/comun";
 import { SelectorMotivos, gruposDeMotivos } from "@/components/admin/NuevaVisitaHoja";
 import DatePicker from "@/components/ui/DatePicker";
 import Espera from "@/components/ui/Espera";
+import SelectConAlta from "@/components/ui/SelectConAlta";
 import { crearVisitaTecnicoAction } from "@/app/actions/visitas";
-import { useReferencias } from "@/lib/ui/referencias";
+import { puede, useReferencias } from "@/lib/ui/referencias";
 import { useMotivosAlDia } from "@/lib/ui/motivos-al-dia";
 import { isoADmy, dmyAIso } from "@/lib/ui/fecha";
 import { sinCliente } from "@/components/admin/clientes/comun";
@@ -19,7 +20,9 @@ import { olvidarActividad } from "@/components/ui/DatePicker";
 import { rutaVisita } from "@/components/tecnico/comun";
 import { useTp } from "@/components/tecnico/TpShell";
 
-const FOCO = ".m-body select:not([disabled]), .m-body input:not([type=checkbox]):not([type=file]):not([type=hidden]), .m-body textarea, .m-body .dp-field";
+// Al abrir, el foco va a la ✕: si fuera al primer campo (Cliente, que ahora es un selector
+// buscable) se abriría su lista sola, y en el celular saldría el teclado antes de tocar nada.
+const FOCO = "[data-close]";
 
 function Msg({ id, texto }: { id: string; texto?: string }) {
   return (
@@ -47,9 +50,10 @@ export default function HojaAgregar({ hoy, onCerrar }: { hoy: string; onCerrar: 
   const clientes = useMemo(
     () =>
       ref.clientes
-        .filter((c) => c.activo && ref.sucursales.some((s) => s.clienteId === c.id && s.activo))
+        // Un cliente recién creado desde esta lista todavía no tiene sucursales: se mantiene mientras esté elegido.
+        .filter((c) => (c.activo && ref.sucursales.some((s) => s.clienteId === c.id && s.activo)) || String(c.id) === cli)
         .sort((a, b) => a.nombreFantasia.localeCompare(b.nombreFantasia, "es")),
-    [ref.clientes, ref.sucursales]
+    [ref.clientes, ref.sucursales, cli]
   );
   const sucursales = useMemo(
     () =>
@@ -120,44 +124,40 @@ export default function HojaAgregar({ hoy, onCerrar }: { hoy: string; onCerrar: 
         <div className="m-body">
           <div className="fr">
             <label htmlFor="taCli">Cliente</label>
-            <select className="input" id="taCli" value={cli} aria-invalid={err.cli ? true : undefined} onChange={(e) => elegirCliente(e.target.value)}>
-              <option value="">Elige el cliente</option>
-              {clientes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombreFantasia}
-                </option>
-              ))}
-            </select>
+            <SelectConAlta
+              id="taCli"
+              valor={cli}
+              opciones={clientes.map((c) => ({ v: String(c.id), t: c.nombreFantasia }))}
+              onChange={elegirCliente}
+              placeholder="Elige el cliente"
+              invalido={Boolean(err.cli)}
+              ariaDescribedby={err.cli ? "taCliMsg" : undefined}
+             
+              alta="cliente"
+            />
             <Msg id="taCliMsg" texto={err.cli} />
           </div>
           <div className="fr">
             <label htmlFor="taSuc">Sucursal</label>
-            <select
-              className="input"
+            <SelectConAlta
               id="taSuc"
-              value={suc}
-              disabled={!cli || !sucursales.length}
-              aria-invalid={err.suc ? true : undefined}
-              onChange={(e) => {
-                setSuc(e.target.value);
+              valor={suc}
+              opciones={sucursales.map((x) => ({ v: String(x.id), t: x.nombre }))}
+              onChange={(v) => {
+                setSuc(v);
                 setErr((x) => ({ ...x, suc: undefined }));
               }}
-            >
-              {!cli ? (
-                <option value="">Primero elige el cliente</option>
-              ) : !sucursales.length ? (
-                <option value="">Este cliente no tiene sucursales</option>
-              ) : (
-                <>
-                  {sucursales.length > 1 ? <option value="">Elige la sucursal</option> : null}
-                  {sucursales.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.nombre}
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
+              placeholder={
+                !cli ? "Primero elige el cliente" : !sucursales.length ? "Este cliente no tiene sucursales" : "Elige la sucursal"
+              }
+              // Sin sucursales el campo sigue activo si se puede crear una: es la forma de agregar la primera.
+              disabled={!cli || (!sucursales.length && !puede(ref, "sucursales.crear"))}
+              invalido={Boolean(err.suc)}
+              ariaDescribedby={err.suc ? "taSucMsg" : undefined}
+             
+              alta="sucursal"
+              clienteId={cli}
+            />
             <Msg id="taSucMsg" texto={err.suc} />
           </div>
           <div className="fr">

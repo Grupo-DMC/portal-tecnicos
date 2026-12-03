@@ -29,8 +29,8 @@ test.describe("flujo completo: agendar → acta móvil → panel → PDF", () =>
     await page.getByRole("button", { name: /Nueva visita/ }).click();
 
     const dialogo = page.getByRole("dialog", { name: "Nueva visita" });
-    await expect(dialogo.locator("#nvCliente option:checked")).toHaveText("Cliente E2E");
-    await expect(dialogo.locator("#nvTec option:checked")).toHaveText("Tecnica Ficticia");
+    await expect(dialogo.locator("#nvCliente")).toHaveValue("Cliente E2E");
+    await expect(dialogo.locator("#nvTec")).toHaveValue("Tecnica Ficticia");
     // Parte con la calibración marcada; esta es la preventiva, que trae «Revisión de antenas».
     await dialogo.locator(".mot-opt", { hasText: "Visita preventiva" }).click();
     await dialogo.locator(".mot-opt", { hasText: "Calibración de las antenas" }).click();

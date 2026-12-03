@@ -5,6 +5,7 @@
 import { useState, type FormEvent } from "react";
 import { agregarContactoClienteAction } from "@/app/actions/clientes";
 import { Capa, Msg, correoValido } from "@/components/admin/usuarios/comun";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import type { Marca } from "@/lib/types";
 
 type Campo = "nombre" | "email" | "telefono";
@@ -101,16 +102,15 @@ export default function ContactoModal({
           </div>
           <div className="fr">
             <label htmlFor="ctMarca">De la marca</label>
-            <select className="input" id="ctMarca" value={v.marca} onChange={poner("marca")}>
-              <option value="">De la empresa ({fant})</option>
-              {marcas
-                .filter((m) => m.nombre !== fant)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.nombre}
-                  </option>
-                ))}
-            </select>
+            <SelectBuscable
+              id="ctMarca"
+              valor={v.marca}
+              onChange={(marca) => poner("marca")({ target: { value: marca } })}
+              opciones={[
+                { v: "", t: `De la empresa (${fant})` },
+                ...marcas.filter((m) => m.nombre !== fant).map((m) => ({ v: String(m.id), t: m.nombre })),
+              ]}
+            />
           </div>
           <label className="check-row">
             <input type="checkbox" id="ctActas" checked={v.actas} onChange={(e) => setV((x) => ({ ...x, actas: e.target.checked }))} /> Recibe las actas por correo

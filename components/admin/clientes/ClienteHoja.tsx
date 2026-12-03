@@ -5,6 +5,7 @@
 import { useState, type FormEvent } from "react";
 import { guardarClienteAction } from "@/app/actions/maestros";
 import { Capa, Msg } from "@/components/admin/usuarios/comun";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { fmtRut, rutCompleto, rutDvCorrecto, rutLimpio } from "@/lib/ui/formato";
 import { problemaDeBaja } from "@/lib/ui/estado-activo";
 import type { Cliente } from "@/lib/types";
@@ -152,11 +153,17 @@ export default function ClienteHoja({
                 <label htmlFor="cfPlan">
                   En plan de calibración <span className="opt">opcional</span>
                 </label>
-                <select className="input" id="cfPlan" value={v.plan} onChange={poner("plan")}>
-                  <option value="">Sin indicar</option>
-                  <option value="si">Sí</option>
-                  <option value="no">No</option>
-                </select>
+                <SelectBuscable
+                  id="cfPlan"
+                  valor={v.plan}
+                  onChange={(plan) => poner("plan")({ target: { value: plan } })}
+                  opciones={[
+                    { v: "", t: "Sin indicar" },
+                    { v: "si", t: "Sí" },
+                    { v: "no", t: "No" },
+                  ]}
+                  buscar={false}
+                />
               </div>
               <div className="fr">
                 <label htmlFor="cfGar">

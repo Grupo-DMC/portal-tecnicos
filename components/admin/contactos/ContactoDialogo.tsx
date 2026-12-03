@@ -148,18 +148,12 @@ export default function ContactoDialogo({
             </div>
             <div className="field min-w-0">
               <label htmlFor={`cg-tipo-${c.key}`}>Vale para</label>
-              <select
+              <SelectBuscable
                 id={`cg-tipo-${c.key}`}
-                className="input"
-                value={c.tipo}
-                onChange={(e) => cambiarCargo(c.key, { tipo: e.target.value as AlcanceTipo, alcance: "" })}
-              >
-                {ALCANCES.map((a) => (
-                  <option key={a} value={a}>
-                    {ETIQUETA_ALCANCE[a]}
-                  </option>
-                ))}
-              </select>
+                valor={c.tipo}
+                onChange={(tipo) => cambiarCargo(c.key, { tipo: tipo as AlcanceTipo, alcance: "" })}
+                opciones={ALCANCES.map((a) => ({ v: a, t: ETIQUETA_ALCANCE[a] }))}
+              />
             </div>
             <div className="field min-w-0 sm:col-span-2">
               <label htmlFor={`cg-alcance-${c.key}`}>{ETIQUETA_ALCANCE[c.tipo]}</label>

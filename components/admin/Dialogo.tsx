@@ -285,41 +285,16 @@ export default function Dialogo({
                         alta={c.alta}
                         clienteId={c.altaClienteId ?? (c.alta === "marca" ? String(form.clienteId ?? "") : undefined)}
                       />
-                    ) : c.buscable || (c.opciones?.length ?? 0) >= MINIMO_PARA_BUSCAR ? (
-                      // Lista larga: se escribe y filtra al momento.
+                    ) : (
+                      // Se escribe y filtra al momento; solo una lista fija de 3 o menos queda como desplegable puro.
                       <SelectBuscable
                         id={`dlg-${c.k}`}
                         valor={texto}
                         opciones={c.opciones ?? []}
                         onChange={(v) => onCampo(c.k, v)}
                         ariaLabel={c.label}
+                        buscar={Boolean(c.buscable) || (c.opciones?.length ?? 0) > 3}
                       />
-                    ) : (
-                      <div className="relative">
-                        <select
-                          id={`dlg-${c.k}`}
-                          value={texto}
-                          onChange={(e) => onCampo(c.k, e.target.value)}
-                          className="input pr-9.5 appearance-none"
-                        >
-                          {c.opciones?.map((o) => (
-                            <option key={o.v} value={o.v}>
-                              {o.t}
-                            </option>
-                          ))}
-                        </select>
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="var(--color-text)"
-                          strokeWidth="2.2"
-                          className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                        >
-                          <path d="M6 9l6 6 6-6" />
-                        </svg>
-                      </div>
                     )
                   ) : c.tipo === "checks" ? (
                     <CasillasMultiples

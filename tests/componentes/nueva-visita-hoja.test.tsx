@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +16,15 @@ vi.mock("@/app/actions/adjuntos", () => ({
   cerrarAdjuntoAction: vi.fn(),
 }));
 
+vi.mock("@/app/actions/maestros", () => ({
+  guardarClienteAction: vi.fn(),
+  guardarMallAction: vi.fn(),
+  guardarMarcaAction: vi.fn(),
+  guardarSucursalAction: vi.fn(),
+}));
+
 import NuevaVisitaHoja, { esInstalacion, motivoDeSucursal, motivoPorDefecto, precargaDeProblema } from "@/components/admin/NuevaVisitaHoja";
+import { guardarClienteAction, guardarMallAction, guardarSucursalAction } from "@/app/actions/maestros";
 import { hoyISO } from "@/lib/ui/fecha";
 import { pintar } from "../helpers/componentes";
 import type { CatalogoMotivo } from "@/lib/types";
@@ -57,10 +65,15 @@ beforeEach(() => {
   acciones.crearVisitaAction.mockResolvedValue({ ok: true, folio: "V-2026-00009" });
 });
 
-function abrir(props: Partial<React.ComponentProps<typeof NuevaVisitaHoja>> = {}) {
+function abrir(props: Partial<React.ComponentProps<typeof NuevaVisitaHoja>> = {}, referencias: Record<string, unknown> = {}) {
   const u = userEvent.setup();
-  pintar(<NuevaVisitaHoja onCerrar={onCerrar} onAviso={onAviso} onHecho={onHecho} {...props} />, REF as never);
+  pintar(<NuevaVisitaHoja onCerrar={onCerrar} onAviso={onAviso} onHecho={onHecho} {...props} />, { ...REF, ...referencias } as never);
   return u;
+}
+/** Abre una lista desplegable y elige la opción por su nombre (como lo haría una persona). */
+async function elegir(u: ReturnType<typeof userEvent.setup>, campo: string, opcion: string) {
+  await u.click($(campo));
+  await u.click(screen.getByRole("option", { name: opcion }));
 }
 const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
 const listo = () => waitFor(() => expect(acciones.problemasSinResolverAction).toHaveBeenCalled());
@@ -126,7 +139,7 @@ describe("Nueva visita (hoja de la demo)", () => {
     await u.click($("#nvMargen"));
     await u.click($("#nvContacto summary"));
     await u.type($("#nvResp"), "María Soto");
-    await u.selectOptions($("#nvCargo"), "Jefe de tienda");
+    await elegir(u, "#nvCargo", "Jefe de tienda");
     await u.type($("#nvRut"), "123456785");
     await u.tab();
     expect(($("#nvRut") as HTMLInputElement).value).toBe("12.345.678-5");
@@ -158,7 +171,7 @@ describe("Nueva visita (hoja de la demo)", () => {
   it("con errores no envía, marca cada campo y abre el contacto si el error está adentro", async () => {
     const u = abrir();
     await u.click(screen.getByRole("checkbox", { name: /Visita de calibración/ }));
-    await u.selectOptions($("#nvAyu"), "100");
+    await elegir(u, "#nvAyu", "Ana Pérez");
     await u.click($("#nvContacto summary"));
     await u.type($("#nvTel"), "123");
     await u.click($("#nvContacto summary"));
@@ -177,23 +190,157 @@ describe("Nueva visita (hoja de la demo)", () => {
     const u = abrir();
     await u.click($("#nvByMall"));
     expect($("#nvClienteLbl").textContent).toBe("Mall");
-    expect(($("#nvCliente") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Mall Siete");
-    expect(($("#nvSuc") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Cliente Uno, Tienda Mall");
+    expect($("#nvCliente")).toHaveValue("Mall Siete");
+    expect($("#nvSuc")).toHaveValue("Cliente Uno, Tienda Mall");
   });
 
   it("precarga desde una sucursal: título, motivo y el contacto abierto con su nombre", () => {
     abrir({ precarga: { sucursalId: 11, motivos: ["REV"], titulo: "Nueva visita a Tienda Mall", contacto: { nombre: "Rosa Díaz", cargo: "Jefe de tienda" } } });
     expect(screen.getByRole("heading", { name: "Nueva visita a Tienda Mall" })).toBeInTheDocument();
-    expect(($("#nvSuc") as HTMLSelectElement).value).toBe("11");
+    expect($("#nvSuc")).toHaveValue("Tienda Mall");
     expect(screen.getByRole("checkbox", { name: /Revisión de condiciones local/ })).toBeChecked();
     expect(($("#nvContacto") as HTMLDetailsElement).open).toBe(true);
     expect($("#nvContactoSum").textContent).toBe("Rosa Díaz");
-    expect(($("#nvCargo") as HTMLSelectElement).value).toBe("Jefe de tienda");
+    expect($("#nvCargo")).toHaveValue("Jefe de tienda");
+  });
+
+  it("todas las listas se filtran al escribir, sin importar tildes ni mayúsculas", async () => {
+    const u = abrir();
+    await u.click($("#nvTec"));
+    await u.type($("#nvTec"), "BETO");
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    await u.click(screen.getByRole("option", { name: "Beto Soto" }));
+    expect($("#nvTec")).toHaveValue("Beto Soto");
+
+    await u.click($("#nvAyu"));
+    await u.type($("#nvAyu"), "perez");
+    expect(screen.getByRole("option")).toHaveTextContent("Ana Pérez");
+    await u.click(screen.getByRole("option"));
+    expect($("#nvAyu")).toHaveValue("Ana Pérez");
+
+    await u.click($("#nvContacto summary"));
+    await u.click($("#nvCargo"));
+    await u.type($("#nvCargo"), "JEFE");
+    expect(screen.getByRole("option")).toHaveTextContent("Jefe de tienda");
+    await u.click($("#nvPersona"));
+    await u.type($("#nvPersona"), "otra");
+    expect(screen.getByRole("option")).toHaveTextContent("Escribir otra persona");
+  });
+
+  it("un técnico elegido buscando en la lista es el que se envía", async () => {
+    const u = abrir();
+    await listo();
+    await u.click($("#nvTec"));
+    await u.type($("#nvTec"), "beto");
+    await u.click(screen.getByRole("option", { name: "Beto Soto" }));
+    await u.type($("#nvNecesita"), "Calibrar");
+    await u.click(screen.getByRole("button", { name: "Programar visita" }));
+    await waitFor(() => expect(acciones.crearVisitaAction).toHaveBeenCalledWith(expect.objectContaining({ tecnicoId: 101 })));
+  });
+
+  it("sin permisos de crear no ofrece «Agregar … nuevo» en cliente ni en sucursal", async () => {
+    const u = abrir();
+    await u.click($("#nvCliente"));
+    expect(screen.queryByRole("option", { name: /Agregar/ })).toBeNull();
+    await u.click($("#nvSuc"));
+    expect(screen.queryByRole("option", { name: /Agregar/ })).toBeNull();
   });
 
   it("Esc cierra el panel", async () => {
     const u = abrir();
     await u.keyboard("{Escape}");
     expect(onCerrar).toHaveBeenCalled();
+  });
+
+  it("Esc con una lista abierta cierra solo la lista, no el panel", async () => {
+    const u = abrir();
+    await u.click($("#nvTec"));
+    await u.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onCerrar).not.toHaveBeenCalled();
+  });
+});
+
+describe("Nueva visita: agregar cliente, sucursal y mall desde las listas", () => {
+  const PERMISOS = ["visitas.ver", "visitas.crear", "clientes.crear", "sucursales.crear", "malls.crear"];
+  const MARCAS = [{ id: 5, clienteId: 1, nombre: "Marca Uno", activo: true }];
+
+  it("«Agregar cliente nuevo»: lo crea, queda elegido, deja la sucursal por elegir y no pierde lo escrito", async () => {
+    vi.mocked(guardarClienteAction).mockResolvedValue({ ok: true, id: 2 } as never);
+    const u = abrir({}, { permisos: PERMISOS });
+    await u.type($("#nvNecesita"), "Calibrar");
+    await u.click($("#nvCliente"));
+    await u.click(screen.getByRole("option", { name: "Agregar cliente nuevo" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Nuevo cliente" });
+    await u.type(within(dialogo).getByLabelText("Razón social"), "Empresa Nueva SpA");
+    await u.type(within(dialogo).getByLabelText("RUT"), "123456785");
+    await u.type(within(dialogo).getByLabelText("Nombre fantasía"), "Empresa Nueva");
+    await u.click(within(dialogo).getByRole("button", { name: "Crear cliente" }));
+    await waitFor(() => expect($("#nvCliente")).toHaveValue("Empresa Nueva"));
+    expect(guardarClienteAction).toHaveBeenCalledWith(null, expect.objectContaining({ razonSocial: "Empresa Nueva SpA", nombreFantasia: "Empresa Nueva" }));
+    // El cliente nuevo no tiene sucursales: la de antes se limpia, como al cambiar de cliente.
+    expect($("#nvSuc")).toHaveValue("");
+    expect($("#nvNecesita")).toHaveValue("Calibrar");
+    expect(screen.getByRole("dialog", { name: "Nueva visita" })).toBeInTheDocument();
+    expect(onCerrar).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it("«Agregar sucursal nueva»: nace con el cliente elegido y queda elegida", async () => {
+    vi.mocked(guardarSucursalAction).mockResolvedValue({ ok: true, id: 12 } as never);
+    const u = abrir({}, { permisos: PERMISOS, marcas: MARCAS });
+    await u.click($("#nvSuc"));
+    await u.click(screen.getByRole("option", { name: "Agregar sucursal nueva" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Nueva sucursal" });
+    await u.type(within(dialogo).getByLabelText("Nombre de la sucursal"), "Tienda Nueva");
+    await u.type(within(dialogo).getByLabelText("Dirección"), "Av. Siempre Viva 123");
+    await u.type(within(dialogo).getByLabelText("Comuna"), "Maipú");
+    await u.click(within(dialogo).getByRole("button", { name: "Crear sucursal" }));
+    await waitFor(() => expect($("#nvSuc")).toHaveValue("Tienda Nueva"));
+    expect(guardarSucursalAction).toHaveBeenCalledWith(null, expect.objectContaining({ clienteId: 1, marcaId: 5, nombre: "Tienda Nueva" }));
+    expect(screen.getByRole("dialog", { name: "Nueva visita" })).toBeInTheDocument();
+  }, 15_000);
+
+  it("con la sucursal recién creada aún sin llegar a las referencias, programar avisa en vez de fallar", async () => {
+    vi.mocked(guardarSucursalAction).mockResolvedValue({ ok: true, id: 12 } as never);
+    const u = abrir({}, { permisos: PERMISOS, marcas: MARCAS });
+    await listo();
+    await u.type($("#nvNecesita"), "Calibrar");
+    await u.click($("#nvSuc"));
+    await u.click(screen.getByRole("option", { name: "Agregar sucursal nueva" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Nueva sucursal" });
+    await u.type(within(dialogo).getByLabelText("Nombre de la sucursal"), "Tienda Nueva");
+    await u.type(within(dialogo).getByLabelText("Dirección"), "Av. Siempre Viva 123");
+    await u.type(within(dialogo).getByLabelText("Comuna"), "Maipú");
+    await u.click(within(dialogo).getByRole("button", { name: "Crear sucursal" }));
+    await waitFor(() => expect($("#nvSuc")).toHaveValue("Tienda Nueva"));
+    await u.click(screen.getByRole("button", { name: "Programar visita" }));
+    expect(acciones.crearVisitaAction).not.toHaveBeenCalled();
+    expect(onAviso).toHaveBeenCalledWith(expect.stringContaining("sucursal nueva"));
+  }, 15_000);
+
+  it("«Buscar por mall»: la lista de malls ofrece «Agregar mall nuevo» y el creado queda elegido", async () => {
+    vi.mocked(guardarMallAction).mockResolvedValue({ ok: true, id: 8 } as never);
+    const u = abrir({}, { permisos: PERMISOS });
+    await u.click($("#nvByMall"));
+    await u.click($("#nvCliente"));
+    await u.click(screen.getByRole("option", { name: "Agregar mall nuevo" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Nuevo mall" });
+    await u.type(within(dialogo).getByLabelText("Nombre del mall"), "Mall Nuevo");
+    await u.type(within(dialogo).getByLabelText("Dirección"), "Calle 1");
+    await u.type(within(dialogo).getByLabelText("Comuna"), "Providencia");
+    await u.click(within(dialogo).getByRole("button", { name: "Crear mall" }));
+    await waitFor(() => expect($("#nvCliente")).toHaveValue("Mall Nuevo"));
+    expect($("#nvClienteLbl").textContent).toBe("Mall");
+    expect($("#nvSuc")).toHaveValue("");
+  }, 15_000);
+
+  it("buscando por mall, la sucursal nueva hereda el cliente de la sucursal elegida", async () => {
+    vi.mocked(guardarSucursalAction).mockResolvedValue({ ok: true, id: 13 } as never);
+    const u = abrir({}, { permisos: PERMISOS, marcas: MARCAS });
+    await u.click($("#nvByMall"));
+    await u.click($("#nvSuc"));
+    await u.click(screen.getByRole("option", { name: "Agregar sucursal nueva" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Nueva sucursal" });
+    expect(within(dialogo).getByLabelText("Cliente")).toHaveValue("Cliente Uno");
   });
 });

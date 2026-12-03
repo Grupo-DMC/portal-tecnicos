@@ -13,6 +13,7 @@ import { plural } from "@/lib/ui/plural";
 import { puede, useReferencias } from "@/lib/ui/referencias";
 import type { FichaMall, PaginaHistorialMall, TiendaDeMall } from "@/lib/data/malls-ficha";
 import type { EstadoVisita, Mall } from "@/lib/types";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import MallDialogos, { type DialogoMall } from "./MallDialogos";
 import { ICM } from "./iconos";
 
@@ -273,22 +274,16 @@ export default function MallFicha({
                 </label>
                 <label className="cl-sort">
                   <span className="sr">Estado</span>
-                  <select
-                    className="input sm"
+                  <SelectBuscable
                     id="mdEst"
-                    value={estado}
-                    onChange={(e) => {
-                      setEstado(e.target.value as EstadoVisita | "");
+                    valor={estado}
+                    opciones={[{ v: "", t: "Todos los estados" }, ...ORDEN_EST.map((k) => ({ v: k, t: CD_EST[k].l }))]}
+                    onChange={(v) => {
+                      setEstado(v as EstadoVisita | "");
                       setPagina(1);
                     }}
-                  >
-                    <option value="">Todos los estados</option>
-                    {ORDEN_EST.map((k) => (
-                      <option key={k} value={k}>
-                        {CD_EST[k].l}
-                      </option>
-                    ))}
-                  </select>
+                    className="w-[11.5rem]!"
+                  />
                 </label>
                 <span className="v-active" id="mdChips" hidden={!cliElegido}>
                   {cliElegido ? (

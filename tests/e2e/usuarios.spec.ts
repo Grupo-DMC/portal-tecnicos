@@ -89,7 +89,8 @@ test.describe("Usuarios", () => {
 
     // Sin panel: «También es técnico» queda marcado y bloqueado, y el técnico es obligatorio.
     await page.locator("#uaMail").fill("celular.e2e@example.com");
-    await page.locator("#uaRole").selectOption({ label: "Sin panel: solo técnico (celular)" });
+    await page.locator("#uaRole").click();
+    await page.getByRole("option", { name: "Sin panel: solo técnico (celular)" }).click();
     await expect(page.locator("#uaTec")).toBeChecked();
     await expect(page.locator("#uaTec")).toBeDisabled();
     await expect(page.locator("#uaTecSel")).toBeVisible();
@@ -97,7 +98,8 @@ test.describe("Usuarios", () => {
     await expect(page.locator("#uaTecMsg")).toHaveText("Elige qué técnico es.");
 
     // Inactiva pide el motivo.
-    await page.locator("#uaRole").selectOption({ label: "Coordinador" });
+    await page.locator("#uaRole").click();
+    await page.getByRole("option", { name: "Coordinador" }).click();
     await expect(page.locator("#uaRoleHint")).toHaveText("Agenda, corrige y reprograma visitas, y mantiene los maestros.");
     await page.locator("#uaTec").uncheck();
     await hoja(page).locator("label", { has: page.locator('input[name="uaEst"][value="inactivo"]') }).click();
@@ -147,9 +149,10 @@ test.describe("Usuarios", () => {
     await expect(tarjeta).toContainText("Sin cuenta: no puede entrar");
     await tarjeta.getByRole("button", { name: "Crearle una cuenta" }).click();
     await expect(page.locator("#uaMail")).toHaveValue(SIN_CUENTA.email);
-    await expect(page.locator("#uaRole")).toHaveValue("");
+    // El selector muestra el texto elegido: sin panel es «Sin panel: solo técnico (celular)».
+    await expect(page.locator("#uaRole")).toHaveValue("Sin panel: solo técnico (celular)");
     await expect(page.locator("#uaTec")).toBeChecked();
-    await expect(page.locator("#uaTecSel option:checked")).toHaveText("Sinco Cuenta");
+    await expect(page.locator("#uaTecSel")).toHaveValue(/Sinco Cuenta/);
   });
 
   test("«Dar contraseña temporal»: se ve una vez, se copia y la solicitud se cierra; «Ver también las cerradas»", async ({ page, context }) => {

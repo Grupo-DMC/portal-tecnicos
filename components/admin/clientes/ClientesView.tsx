@@ -13,6 +13,7 @@ import { rutLimpio } from "@/lib/ui/formato";
 import { puede, useReferencias } from "@/lib/ui/referencias";
 import type { ResumenCliente } from "@/lib/data/clientes-ficha";
 import type { Cliente } from "@/lib/types";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import ClienteHoja from "./ClienteHoja";
 import { IC, Paginador, fmt, mono } from "./comun";
 
@@ -154,11 +155,19 @@ export default function ClientesView({ clientes, resumen }: { clientes: Cliente[
               </label>
               <label className="cl-sort">
                 <span className="sr">Ordenar por</span>
-                <select className="input sm" id="clSort" value={orden} onChange={(e) => setOrden(e.target.value as Orden)}>
-                  <option value="locales">Más locales</option>
-                  <option value="nombre">Nombre A–Z</option>
-                  <option value="visita">Última visita</option>
-                </select>
+                {/* Lista fija de 3: desplegable puro, con el tamaño del `<select>` de antes. */}
+                <SelectBuscable
+                  id="clSort"
+                  valor={orden}
+                  opciones={[
+                    { v: "locales", t: "Más locales" },
+                    { v: "nombre", t: "Nombre A–Z" },
+                    { v: "visita", t: "Última visita" },
+                  ]}
+                  onChange={(v) => setOrden(v as Orden)}
+                  buscar={false}
+                  className="w-[9.5rem]!"
+                />
               </label>
             </div>
           </div>

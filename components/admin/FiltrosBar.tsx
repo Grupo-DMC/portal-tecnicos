@@ -102,8 +102,8 @@ export default function FiltrosBar({
             {campos.map((c) => (
               <div key={c.id} className="fr">
                 <label htmlFor={c.id}>{c.label}</label>
-                {/* Con muchas opciones (sucursales, tecnicos) se escribe y
-                    la lista filtra al momento; con pocas basta el nativo. */}
+                {/* Toda lista se filtra escribiendo (sucursales, técnicos, estados…);
+                    solo las de 3 opciones o menos son un desplegable puro. */}
                 {c.tipo === "fecha" ? (
                   <DatePicker modo="single" id={c.id} valor={isoADmy(c.valor)} maximo={null} onChange={(v) => c.onChange(dmyAIso(v))} />
                 ) : c.tipo === "multi" ? (
@@ -115,7 +115,7 @@ export default function FiltrosBar({
                     textoVacio={c.textoVacio ?? "Todos"}
                     ariaLabel={c.label}
                   />
-                ) : c.opciones.length >= 7 ? (
+                ) : (
                   <SelectBuscable
                     id={c.id}
                     valor={c.valor}
@@ -123,15 +123,9 @@ export default function FiltrosBar({
                     onChange={c.onChange}
                     ariaLabel={c.label}
                     placeholder="Escribe para filtrar..."
+                    // Las listas fijas de 3 o menos (Sí/No/Todos) no necesitan escribirse.
+                    buscar={c.opciones.length > 3}
                   />
-                ) : (
-                  <select id={c.id} value={c.valor} onChange={(e) => c.onChange(e.target.value)} className="input">
-                    {c.opciones.map((o) => (
-                      <option key={o.v} value={o.v}>
-                        {o.t}
-                      </option>
-                    ))}
-                  </select>
                 )}
               </div>
             ))}

@@ -15,6 +15,7 @@ import { puede, useReferencias } from "@/lib/ui/referencias";
 import { REGIONES_CORTAS, regionCorta } from "@/lib/ui/regiones";
 import type { VisitasDeMall } from "@/lib/data/malls-ficha";
 import type { Mall } from "@/lib/types";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import MallDialogos, { type DialogoMall } from "./MallDialogos";
 import { ICM } from "./iconos";
 
@@ -147,28 +148,31 @@ export default function MallsView({ malls, visitas }: { malls: Mall[]; visitas: 
             <div className="v-tools">
               <label className="cl-sort">
                 <span className="sr">Región</span>
-                <select
-                  className="input sm"
+                <SelectBuscable
                   id="maReg"
-                  value={reg}
-                  onChange={(e) => {
-                    setReg(e.target.value);
+                  valor={reg}
+                  opciones={[{ v: "", t: "Todas las regiones" }, ...REGIONES_CORTAS.map((r) => ({ v: r, t: r }))]}
+                  onChange={(v) => {
+                    setReg(v);
                     setPagina(1);
                   }}
-                >
-                  <option value="">Todas las regiones</option>
-                  {REGIONES_CORTAS.map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
+                  className="w-[12.5rem]!"
+                />
               </label>
               <label className="cl-sort">
                 <span className="sr">Ordenar por</span>
-                <select className="input sm" id="maSort" value={orden} onChange={(e) => setOrden(e.target.value as Orden)}>
-                  <option value="tiendas">Más tiendas</option>
-                  <option value="nombre">Nombre A–Z</option>
-                  <option value="visitas">Más visitas</option>
-                </select>
+                <SelectBuscable
+                  id="maSort"
+                  valor={orden}
+                  opciones={[
+                    { v: "tiendas", t: "Más tiendas" },
+                    { v: "nombre", t: "Nombre A–Z" },
+                    { v: "visitas", t: "Más visitas" },
+                  ]}
+                  onChange={(v) => setOrden(v as Orden)}
+                  buscar={false}
+                  className="w-[9.5rem]!"
+                />
               </label>
             </div>
           </div>

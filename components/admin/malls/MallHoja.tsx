@@ -5,6 +5,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { guardarMallAction } from "@/app/actions/maestros";
 import { Capa, Msg, normV } from "@/components/admin/usuarios/comun";
+import SelectBuscable from "@/components/ui/SelectBuscable";
 import { buscarComuna, comunasOrdenadas, mapaComunas } from "@/lib/ui/comunas";
 import { problemaDeBaja } from "@/lib/ui/estado-activo";
 import { plural } from "@/lib/ui/plural";
@@ -148,11 +149,12 @@ export default function MallHoja({
             </div>
             <div className="fr">
               <label htmlFor="mfReg">Región</label>
-              <select className="input" id="mfReg" value={v.reg} onChange={poner("reg")}>
-                {REGIONES.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
+              <SelectBuscable
+                id="mfReg"
+                valor={v.reg}
+                onChange={(reg) => poner("reg")({ target: { value: reg } })}
+                opciones={REGIONES.map((r) => ({ v: r, t: r }))}
+              />
             </div>
           </div>
           <div className="seg2" role="radiogroup" aria-label="Estado del mall">

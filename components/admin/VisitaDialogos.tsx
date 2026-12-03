@@ -327,6 +327,7 @@ export default function VisitaDialogo({
             label: "Cargo del responsable (opcional)",
             span: 2,
             tipo: "select",
+            buscable: true,
             opciones: [{ v: "", t: "Sin cargo" }, ...ref.cargos.map((c) => ({ v: c.nombre, t: c.nombre }))],
           } satisfies CampoDef,
         ]
@@ -541,7 +542,7 @@ export function ReprogramarDialogo({
   const esInstalacion = algunoPideHora(visita.motivosCodigos, ref.motivos);
 
   const campos: CampoDef[] = [
-    { k: "tecnicoId", label: "Técnico que asistirá", tipo: "select", opciones: opc.tecnicos },
+    { k: "tecnicoId", label: "Técnico que asistirá", tipo: "select", buscable: true, opciones: opc.tecnicos },
     { k: "fecha", label: "Nueva fecha", tipo: "date", minimo: hoyISO() },
     {
       k: "hora",

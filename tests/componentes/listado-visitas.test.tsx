@@ -376,7 +376,7 @@ describe("botones según permisos", () => {
     pintar(tabla(), { permisos: ["visitas.ver"] });
     expect(screen.queryByRole("button", { name: /Nueva visita/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Visitas masivas/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Acciones múltiples/ })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("«permiteCrear: false» (vista de reagendas) esconde el alta aun con permiso", () => {
@@ -384,21 +384,118 @@ describe("botones según permisos", () => {
     expect(screen.queryByRole("button", { name: /Nueva visita/ })).toBeNull();
   });
 
-  it("«Acciones múltiples» pide el permiso masivo Y al menos una operación", () => {
+  it("las casillas piden el permiso masivo Y al menos una operación (ya no hay botón «Acciones múltiples»)", () => {
     const { unmount } = pintar(tabla(), { permisos: ["visitas.ver", "visitas.masivo"] });
-    expect(screen.queryByRole("button", { name: /Acciones múltiples/ })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
     unmount();
     pintar(tabla(), { permisos: ["visitas.ver", "visitas.masivo", "visitas.editar"] });
-    expect(screen.getByRole("button", { name: /Acciones múltiples/ })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Marcar todas las que se ven" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Acciones múltiples/ })).toBeNull();
   });
 
-  it("con el modo de selección prendido, el clic marca la fila en vez de abrir el acta", async () => {
+  it("la casilla marca sin abrir el acta; el resto de la fila sigue abriéndola", async () => {
     const u = userEvent.setup();
     pintar(tabla({}, [visitaFalsa({ folio: "V-0300" }), visitaFalsa({ folio: "V-0301" })]), { permisos: PERMISOS_TOTALES });
-    await u.click(screen.getByRole("button", { name: /Acciones múltiples/ }));
-    await u.click(screen.getByText("V-0300"));
+    // Sin nada marcado no hay barra de acciones.
+    expect(screen.queryByRole("button", { name: "Desmarcar todas" })).toBeNull();
+    await u.click(screen.getByRole("checkbox", { name: "Marcar V-0300" }));
     expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByText("1 visita marcada")).toBeInTheDocument();
+    for (const b of ["Editar o reagendar", "Cancelar por admin", "Eliminar"]) {
+      expect(screen.getByRole("button", { name: b })).toBeEnabled();
+    }
+    // Un clic en la celda de la casilla (sin atinarle) tampoco navega.
+    await u.click(screen.getByRole("checkbox", { name: "Marcar V-0301" }).closest("td")!);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByText("2 visitas marcadas")).toBeInTheDocument();
+    await u.click(screen.getByText("V-0300"));
+    expect(router.push).toHaveBeenCalledWith("/admin/visitas/V-0300");
+    await u.click(screen.getByRole("button", { name: "Desmarcar todas" }));
+    expect(screen.queryByText(/visitas? marcadas?/)).toBeNull();
+  });
+
+  it("la casilla del encabezado marca y desmarca todas las que se ven", async () => {
+    const u = userEvent.setup();
+    pintar(tabla({}, [visitaFalsa(), visitaFalsa(), visitaFalsa()]), { permisos: PERMISOS_TOTALES });
+    await u.click(screen.getByRole("checkbox", { name: "Marcar todas las que se ven" }));
+    expect(screen.getByText("3 visitas marcadas")).toBeInTheDocument();
+    await u.click(screen.getByRole("checkbox", { name: "Desmarcar las que se ven" }));
+    expect(screen.queryByText(/visitas? marcadas?/)).toBeNull();
+  });
+
+  it("en «Eliminadas» no hay casillas: solo se miran", () => {
+    pintar(tabla({ estados: ["ELIMINADAS"] }, [visitaFalsa({ eliminacion: { por: "x", en: "y" } })], { eliminadas: 1 }), {
+      permisos: PERMISOS_TOTALES,
+    });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
+describe("problemas junto al estado", () => {
+  it("una visita con problemas muestra cuántos, en una insignia con su título", () => {
+    pintar(
+      tabla({}, [
+        visitaFalsa({ folio: "V-0400", problemas: [{ id: 1 }, { id: 2 }, { id: 3 }] }),
+        visitaFalsa({ folio: "V-0401", problemas: [{ id: 4 }] }),
+        visitaFalsa({ folio: "V-0402", problemas: [] }),
+      ])
+    );
+    const [tres, uno, ninguno] = filasDeVisita();
+    const insignia = within(tres).getByRole("img", { name: "3 problemas registrados" });
+    expect(insignia).toHaveTextContent("3");
+    expect(insignia).toHaveAttribute("title", "Problemas registrados");
+    expect(within(uno).getByRole("img", { name: "1 problema registrado" })).toBeInTheDocument();
+    expect(within(ninguno).queryByRole("img")).toBeNull();
+  });
+
+  it("los de una visita eliminada no se cuentan: se van con ella", () => {
+    pintar(tabla({}, [visitaFalsa({ eliminacion: { por: "x", en: "y" }, problemas: [{ id: 1 }] })]));
+    expect(screen.queryByRole("img", { name: /problema/ })).toBeNull();
+  });
+});
+
+describe("hoja lateral de filtros", () => {
+  it("«Filtros» abre la hoja a la derecha; Esc la cierra y el foco vuelve al botón", async () => {
+    const u = userEvent.setup();
+    pintar(tabla());
+    const boton = screen.getByRole("button", { name: /^Filtros/ });
+    await u.click(boton);
+    const hoja = screen.getByRole("dialog", { name: "Filtros" });
+    expect(hoja).toHaveAttribute("aria-modal", "true");
+    expect(within(hoja).getByRole("button", { name: "Limpiar" })).toBeInTheDocument();
+    expect(within(hoja).getByRole("button", { name: "Ver resultados" })).toBeInTheDocument();
+    expect(within(hoja).getByLabelText("Período")).toBeInTheDocument();
+    await u.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Filtros" })).toBeNull();
+    expect(boton).toHaveFocus();
+  });
+
+  it("un clic en el fondo oscuro la cierra; uno dentro, no", async () => {
+    const u = userEvent.setup();
+    pintar(tabla());
+    await u.click(screen.getByRole("button", { name: /^Filtros/ }));
+    const hoja = screen.getByRole("dialog", { name: "Filtros" });
+    await u.click(within(hoja).getByText("Período"));
+    expect(screen.getByRole("dialog", { name: "Filtros" })).toBeInTheDocument();
+    await u.click(hoja);
+    expect(screen.queryByRole("dialog", { name: "Filtros" })).toBeNull();
+  });
+
+  it("Esc con una lista abierta cierra solo la lista", async () => {
+    const u = userEvent.setup();
+    pintar(tabla());
+    await u.click(screen.getByRole("button", { name: /^Filtros/ }));
+    await u.click(screen.getByRole("combobox", { name: /Zona|Todas las zonas/ }));
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await u.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Filtros" })).toBeInTheDocument();
+  });
+
+  it("los chips de lo filtrado siguen bajo la barra, con la hoja cerrada", () => {
+    pintar(tabla({ regiones: ["Valparaíso"] }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Quitar Zona: Valparaíso" })).toBeInTheDocument();
   });
 });
 

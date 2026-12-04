@@ -32,6 +32,8 @@ import { autorDeVisita } from "@/lib/ui/formato";
 import { nombreProblema, nombreTrabajo, puede, useReferencias } from "@/lib/ui/referencias";
 import { reloj } from "@/lib/ui/video";
 import { archivosMultimedia, descargarZip } from "@/lib/ui/descarga";
+import { descargarActasCompletas, textoDescargaActas } from "@/lib/ui/descargar-actas";
+import { urlHistorialCliente, urlHistorialSucursal } from "@/lib/ui/historial";
 import { SECCION_EDICION, quienModifico, resumenEdicion } from "@/lib/ui/edicion";
 import { esInformePapel } from "@/lib/ui/papel";
 import { nombreArchivoActa, nombreZipMultimedia } from "@/lib/ui/nombre-acta";
@@ -63,6 +65,9 @@ export interface DatosCorreo {
 import { AdjuntosVista } from "@/components/ui/AdjuntosTrabajo";
 import Desplegable from "@/components/ui/Desplegable";
 import CambiarProblema from "@/components/admin/problemas/CambiarProblema";
+
+/** El envío del acta por correo está en pausa: el botón no se muestra hasta volver a ponerlo en true. */
+const MOSTRAR_ENVIO_CORREO = false;
 
 const AVISO_ESTADO: Record<string, string> = {
   PROGRAMADA: "Esta visita todavía no se ejecuta: cuando el técnico la cierre vas a ver aquí problemas, fotos y firma.",
@@ -129,7 +134,7 @@ export default function ActaView({
   >(null);
   const [agendarProblema, setAgendarProblema] = useState<OrigenProblema | null>(null);
   const visor = useVisorFotos();
-  const [bajando, setBajando] = useState<"fotos" | "videos" | "multimedia" | null>(null);
+  const [bajando, setBajando] = useState<"fotos" | "videos" | "multimedia" | "todo" | null>(null);
 
   const ejec = visita.ejecucion;
   const ejecutada = visita.estado !== "PROGRAMADA";
@@ -193,6 +198,18 @@ export default function ActaView({
     const n = await descargarZip(archivos, nombreZipMultimedia(visita));
     setBajando(null);
     aviso(n === archivos.length ? `Se descargaron ${n} archivos` : `Se descargaron ${n} de ${archivos.length} archivos`);
+  }
+  /** El PDF del acta junto con las fotos, videos y adjuntos; nunca lo interno. */
+  async function bajarActaCompleta() {
+    setBajando("todo");
+    try {
+      const r = await descargarActasCompletas([visita]);
+      aviso(r.bajadas ? textoDescargaActas(r) : "No se pudo descargar el acta. Inténtalo otra vez.");
+    } catch {
+      aviso("No se pudo armar la descarga. Inténtalo otra vez.");
+    } finally {
+      setBajando(null);
+    }
   }
   const nombreMotivo = (codigo: string | null) =>
     codigo ? ref.motivos.find((m) => m.codigo === codigo)?.nombre ?? codigo : null;
@@ -394,6 +411,19 @@ export default function ActaView({
                 texto="Descargar"
                 icono={ICONO_DESCARGA}
                 acciones={[
+                  // «Descargar todo» va primero, dentro del mismo menú: sin botón aparte.
+                  ...(cerrada && !eliminada
+                    ? [
+                        {
+                          clave: "todo",
+                          texto: bajando === "todo" ? "Descargando…" : "Descargar todo",
+                          detalle: "El acta en PDF con sus fotos, videos y adjuntos, sin lo interno",
+                          icono: ICONO_DESCARGA,
+                          disabled: bajando !== null,
+                          onSelect: () => void bajarActaCompleta(),
+                        },
+                      ]
+                    : []),
                   // El PDF es el acta que va al cliente: sin comentario interno.
                   ...(cerrada && !eliminada
                     ? [
@@ -460,7 +490,8 @@ export default function ActaView({
                   Liberar
                 </button>
               ) : null}
-              {cerrada && correo && permite("visitas.enviar") ? (
+              {/* «Enviar por correo» queda oculto por ahora: se vuelve a mostrar poniendo MOSTRAR_ENVIO_CORREO en true. */}
+              {MOSTRAR_ENVIO_CORREO && cerrada && correo && permite("visitas.enviar") ? (
                 <button type="button" className="btn-pri" onClick={() => setDialogo("correo")}>
                   <Icono nombre="correo" />
                   Enviar por correo
@@ -737,10 +768,16 @@ export default function ActaView({
                 <Dato k="Cliente">
                   {visita.cliente?.nombreFantasia ?? "—"}
                   {visita.marca && visita.marca.nombre !== visita.cliente?.nombreFantasia ? <small>{visita.marca.nombre}</small> : null}
+                  <Link className="enlace vd-historial" href={urlHistorialCliente(ref, visita.clienteId)}>
+                    Ver historial del cliente
+                  </Link>
                 </Dato>
                 <Dato k="Sucursal">
                   {visita.sucursal?.nombre ?? "—"}
                   <small>{direccion}</small>
+                  <Link className="enlace vd-historial" href={urlHistorialSucursal(ref, visita.clienteId, visita.sucursalId)}>
+                    Ver historial del local
+                  </Link>
                 </Dato>
                 <Dato k="Técnico">
                   {visita.tecnico?.nombreCompleto ?? "—"}

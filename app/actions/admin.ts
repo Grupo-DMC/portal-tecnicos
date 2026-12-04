@@ -109,7 +109,7 @@ function comoError(err: unknown, contexto: string): ResultadoAdmin {
 const ERROR_MARGEN = "En el margen de días, la fecha «hasta» tiene que ser posterior a la primera.";
 
 /** El margen, si viene, termina después de empezar. */
-function margenInvalido(datos: DatosVisita): boolean {
+function margenInvalido(datos: Pick<DatosVisita, "fechaProgramada" | "fechaHasta">): boolean {
   return Boolean(datos.fechaHasta) && String(datos.fechaHasta) <= datos.fechaProgramada;
 }
 
@@ -309,6 +309,7 @@ export async function editarVisitaAction(folioPedido: string, datosPedidos: Dato
   if (!datos.trabajoSolicitado.trim()) {
     return { ok: false, error: "Escribe qué se necesita hacer en la tienda." };
   }
+  if (!datos.fechaProgramada) return { ok: false, error: "Elige la fecha programada." };
   if (margenInvalido(datos)) return { ok: false, error: ERROR_MARGEN };
   if (datos.tecnicoAyudanteId && datos.tecnicoAyudanteId === datos.tecnicoId) {
     return { ok: false, error: "El ayudante no puede ser el mismo técnico asignado." };
@@ -333,6 +334,8 @@ export async function reprogramarVisitaAction(pedido: {
   folio: string;
   tecnicoId: number;
   fecha: string;
+  /** El último día, si se reprograma para un período. */
+  fechaHasta?: string | null;
   hora: string | null;
   avisoProblemas?: AvisoProblemas | null;
 }): Promise<ResultadoAdmin> {
@@ -341,6 +344,9 @@ export async function reprogramarVisitaAction(pedido: {
   const entrada = validar(entradaReprogramar, pedido, "reprogramarVisita");
   if (!entrada.ok) return { ok: false, error: "Elige el técnico y la nueva fecha." };
   const input = entrada.datos;
+  if (margenInvalido({ fechaProgramada: input.fecha, fechaHasta: input.fechaHasta })) {
+    return { ok: false, error: ERROR_MARGEN };
+  }
   const visita = await getVisitaCompletaPorFolio(input.folio);
   if (visita && !ESTADOS_REPROGRAMABLES.includes(visita.estado)) {
     return { ok: false, error: "Esta visita no se puede reprogramar: solo las reagendadas, pendientes o canceladas." };
@@ -356,6 +362,7 @@ export async function reprogramarVisitaAction(pedido: {
       folio: input.folio,
       tecnicoId: input.tecnicoId,
       fecha: input.fecha,
+      fechaHasta: input.fechaHasta || null,
       hora: input.hora,
       usuarioId: sesion.usuario.id,
       exigirAviso: true,
@@ -584,7 +591,9 @@ export async function modificarVisitasAction(
       if (!/^\d{2}:\d{2}/.test(c.hora)) return loteRechazado(`${folio}: la hora no es válida.`);
       limpio.hora = c.hora;
     }
-    if (c.fechaHasta) {
+    // null es un cambio: la visita queda en un solo día. Vacío = no se toca.
+    if (c.fechaHasta === null) limpio.fechaHasta = null;
+    else if (c.fechaHasta) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(c.fechaHasta)) return loteRechazado(`${folio}: la fecha «hasta» no es válida.`);
       if (limpio.fecha && c.fechaHasta <= limpio.fecha) return loteRechazado(`${folio}: ${ERROR_MARGEN}`);
       limpio.fechaHasta = c.fechaHasta;

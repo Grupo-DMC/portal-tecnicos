@@ -18,6 +18,8 @@ export type CampoTipo =
   | "text"
   | "email"
   | "date"
+  /** La fecha de una visita: un día, o dos para un período. Ver `kHasta`. */
+  | "dias"
   | "time"
   | "tel"
   | "rut"
@@ -106,8 +108,10 @@ export interface CampoDef {
   grupo?: string;
   /** El valor lo pone otro campo: se muestra, pero no se puede escribir. */
   bloqueado?: (form: FormValores) => boolean;
-  /** Solo «date»: primer día elegible, en ISO (ej. hoy: no se agenda en el pasado). */
+  /** «date» y «dias»: primer día elegible, en ISO (ej. hoy: no se agenda en el pasado). */
   minimo?: string;
+  /** Solo «dias»: el campo del formulario donde queda el último día; vacío = un solo día. */
+  kHasta?: string;
 }
 
 /** El campo del motivo de un «toggle». */
@@ -409,6 +413,19 @@ export default function Dialogo({
                       minimo={c.minimo ? isoADmy(c.minimo) : undefined}
                       maximo={null}
                       onChange={(v) => onCampo(c.k, dmyAIso(v))}
+                    />
+                  ) : c.tipo === "dias" && c.kHasta ? (
+                    <DatePicker
+                      modo="dias"
+                      id={`dlg-${c.k}`}
+                      desde={isoADmy(texto)}
+                      hasta={isoADmy(String(form[c.kHasta] ?? ""))}
+                      placeholder={c.ph}
+                      minimo={c.minimo ? isoADmy(c.minimo) : undefined}
+                      onChange={(d, h) => {
+                        onCampo(c.k, dmyAIso(d));
+                        onCampo(c.kHasta!, dmyAIso(h));
+                      }}
                     />
                   ) : c.tipo === "tel" ? (
                     // El «+56 9» es un adorno fijo: se escriben solo los 8 dígitos.

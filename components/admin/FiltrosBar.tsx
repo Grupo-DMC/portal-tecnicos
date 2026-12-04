@@ -6,6 +6,7 @@ import { useState } from "react";
 import SelectBuscable from "@/components/ui/SelectBuscable";
 import SelectMultiple from "@/components/ui/SelectMultiple";
 import Icono from "@/components/ui/Icono";
+import PanelFiltros from "@/components/ui/PanelFiltros";
 
 export interface CampoFiltro {
   id: string;
@@ -30,9 +31,9 @@ export interface ChipFiltro {
 }
 
 /**
- * Barra de filtros del panel: búsqueda, botón que despliega los selectores,
- * chips con lo que está filtrado y el conteo. Los selectores viven escondidos
- * hasta que se aprieta "Colocar filtro", igual que en el mockup.
+ * Barra de filtros del panel: búsqueda, botón que abre los selectores en la
+ * hoja lateral de filtros, chips con lo que está filtrado y el conteo. Cada
+ * selector aplica al elegir; «Ver resultados» solo cierra la hoja.
  */
 export default function FiltrosBar({
   busqueda,
@@ -83,9 +84,10 @@ export default function FiltrosBar({
             <button
               type="button"
               className={chips.length ? "v-fbtn on" : "v-fbtn"}
+              aria-haspopup="dialog"
               aria-expanded={abierto}
               aria-label={chips.length ? `Filtros, ${chips.length} ${chips.length === 1 ? "puesto" : "puestos"}` : "Filtros"}
-              onClick={() => setAbierto((v) => !v)}
+              onClick={() => setAbierto(true)}
             >
               <Icono nombre="filtros" />
               Filtros
@@ -97,48 +99,38 @@ export default function FiltrosBar({
       </div>
 
       {abierto && campos.length > 0 ? (
-        <div className="v-filters">
-          <div className="v-fgrid">
-            {campos.map((c) => (
-              <div key={c.id} className="fr">
-                <label htmlFor={c.id}>{c.label}</label>
-                {/* Toda lista se filtra escribiendo (sucursales, técnicos, estados…);
-                    solo las de 3 opciones o menos son un desplegable puro. */}
-                {c.tipo === "fecha" ? (
-                  <DatePicker modo="single" id={c.id} valor={isoADmy(c.valor)} maximo={null} onChange={(v) => c.onChange(dmyAIso(v))} />
-                ) : c.tipo === "multi" ? (
-                  <SelectMultiple
-                    id={c.id}
-                    valores={c.valores ?? []}
-                    opciones={c.opciones}
-                    onChange={(v) => c.onChangeMulti?.(v)}
-                    textoVacio={c.textoVacio ?? "Todos"}
-                    ariaLabel={c.label}
-                  />
-                ) : (
-                  <SelectBuscable
-                    id={c.id}
-                    valor={c.valor}
-                    opciones={c.opciones}
-                    onChange={c.onChange}
-                    ariaLabel={c.label}
-                    placeholder="Escribe para filtrar..."
-                    // Las listas fijas de 3 o menos (Sí/No/Todos) no necesitan escribirse.
-                    buscar={c.opciones.length > 3}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="v-fbtns">
-            <button type="button" onClick={onLimpiar} className="btn-out sm">
-              Limpiar
-            </button>
-            <button type="button" onClick={() => setAbierto(false)} className="btn-pri sm">
-              Ver resultados
-            </button>
-          </div>
-        </div>
+        <PanelFiltros onCerrar={() => setAbierto(false)} onLimpiar={onLimpiar} onVerResultados={() => setAbierto(false)}>
+          {campos.map((c) => (
+            <div key={c.id} className="fr">
+              <label htmlFor={c.id}>{c.label}</label>
+              {/* Toda lista se filtra escribiendo (sucursales, técnicos, estados…);
+                  solo las de 3 opciones o menos son un desplegable puro. */}
+              {c.tipo === "fecha" ? (
+                <DatePicker modo="single" id={c.id} valor={isoADmy(c.valor)} maximo={null} onChange={(v) => c.onChange(dmyAIso(v))} />
+              ) : c.tipo === "multi" ? (
+                <SelectMultiple
+                  id={c.id}
+                  valores={c.valores ?? []}
+                  opciones={c.opciones}
+                  onChange={(v) => c.onChangeMulti?.(v)}
+                  textoVacio={c.textoVacio ?? "Todos"}
+                  ariaLabel={c.label}
+                />
+              ) : (
+                <SelectBuscable
+                  id={c.id}
+                  valor={c.valor}
+                  opciones={c.opciones}
+                  onChange={c.onChange}
+                  ariaLabel={c.label}
+                  placeholder="Escribe para filtrar..."
+                  // Las listas fijas de 3 o menos (Sí/No/Todos) no necesitan escribirse.
+                  buscar={c.opciones.length > 3}
+                />
+              )}
+            </div>
+          ))}
+        </PanelFiltros>
       ) : null}
 
       {chips.length > 0 ? (

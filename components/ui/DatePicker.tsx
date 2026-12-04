@@ -10,6 +10,11 @@ import { dmyAIso, hoyISO, isoADmy, sumarDias } from "@/lib/ui/fecha";
  * extremos en cuadrados morados, franja lila entre ellos, hoy con borde, días fuera de rango
  * desactivados y un punto bajo los días con visitas. Pie con el período en texto, Limpiar y Aplicar.
  * En el celular (≤640 px) se abre como panel inferior. Recibe y devuelve fechas 'dd-mm-aaaa'.
+ *
+ * El modo `dias` es el de agendar una visita: el mismo calendario, con uno o dos días. Un día y
+ * Aplicar es ese día (`hasta` vacío); dos días son el período entre ambos, en el orden que sea;
+ * el mismo día dos veces es un solo día; con la elección ya completa, el clic siguiente parte de
+ * nuevo. Sin máximo y con atajos hacia adelante.
  */
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -38,6 +43,16 @@ interface Comun {
 export type DatePickerProps =
   | (Comun & { modo: "range"; desde: string; hasta: string; onChange: (desde: string, hasta: string) => void })
   | (Comun & {
+      /** Uno o dos días: la fecha de una visita, con o sin margen. */
+      modo: "dias";
+      /** El día, o el primero del período. */
+      desde: string;
+      /** El último día del período; vacío = un solo día. */
+      hasta: string;
+      /** `hasta` llega vacío cuando se eligió un solo día. */
+      onChange: (desde: string, hasta: string) => void;
+    })
+  | (Comun & {
       modo: "single";
       valor: string;
       onChange: (valor: string) => void;
@@ -64,6 +79,12 @@ const larga = (iso: string) => {
   const [a, m, d] = partes(iso);
   return `${d} de ${MESES[m - 1]} de ${a}`;
 };
+const diaSemana = (iso: string) => {
+  const [a, m, d] = partes(iso);
+  return new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+};
+/** El lunes que viene (si hoy es lunes, el de la semana siguiente). */
+const proximoLunes = (iso: string) => sumarDias(iso, (8 - diaSemana(iso)) % 7 || 7);
 
 /** «12 nov – 19 nov 2026», «19 nov 2026», o «» si no hay fechas. */
 export function textoPeriodo(desdeIso: string, hastaIso: string): string {
@@ -96,6 +117,14 @@ export const ATAJOS: Atajo[] = [
   },
   { id: "anio", label: "Este año", rango: (h) => [`${h.slice(0, 4)}-01-01`, h] },
   { id: "anio-anterior", label: "Año anterior", rango: (h) => [`${Number(h.slice(0, 4)) - 1}-01-01`, `${Number(h.slice(0, 4)) - 1}-12-31`] },
+];
+
+/** Los de agendar (modo `dias`): miran hacia adelante. */
+const ATAJOS_ADELANTE: Atajo[] = [
+  { id: "hoy", label: "Hoy", rango: (h) => [h, h] },
+  { id: "manana", label: "Mañana", rango: (h) => [sumarDias(h, 1), sumarDias(h, 1)] },
+  { id: "lunes", label: "Próximo lunes", rango: (h) => [proximoLunes(h), proximoLunes(h)] },
+  { id: "semana", label: "Próxima semana", rango: (h) => [proximoLunes(h), sumarDias(proximoLunes(h), 4)] },
 ];
 
 /* Días con visitas: uno por mes y por sesión de la página. */
@@ -132,6 +161,10 @@ export default function DatePicker(props: DatePickerProps) {
 function DatePickerPanel(props: DatePickerProps) {
   const { modo, etiqueta, placeholder, invalido, deshabilitado, actividad = true, className } = props;
   const rango = modo === "range";
+  const periodo = modo === "dias";
+  /** Los dos modos que pueden marcar dos extremos. */
+  const dosExtremos = rango || periodo;
+  const atajos = rango ? ATAJOS : periodo ? ATAJOS_ADELANTE : null;
   const hoy = hoyISO();
   const min = props.minDate ?? (props.minimo ? dmyAIso(props.minimo) : "");
   const max =
@@ -144,11 +177,12 @@ function DatePickerPanel(props: DatePickerProps) {
           : rango
             ? hoy
             : "";
-  const valorDesde = rango ? dmyAIso(props.desde) : dmyAIso(props.valor);
-  const valorHasta = rango ? dmyAIso(props.hasta) : "";
+  const valorDesde = props.modo === "single" ? dmyAIso(props.valor) : dmyAIso(props.desde);
+  const valorHasta = props.modo === "single" ? "" : dmyAIso(props.hasta);
 
   const idBase = useId();
   const idCampo = props.id ?? `dp-${idBase}`;
+  const idAyuda = `dp-ayuda-${idBase}`;
   const campo = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const [abierto, setAbierto] = useState(false);
@@ -170,7 +204,8 @@ function DatePickerPanel(props: DatePickerProps) {
     const base = valorDesde || (max && hoy > max ? max : min && hoy < min ? min : hoy);
     const [a, m] = partes(base);
     setVista({ a, m: m - 1 });
-    setBorrador({ desde: valorDesde, hasta: valorHasta });
+    // En `dias`, lo que ya trae el campo es una elección completa: el primer clic la reemplaza.
+    setBorrador({ desde: valorDesde, hasta: periodo ? valorHasta || valorDesde : valorHasta });
     setFoco(base);
     setHover("");
     setAbierto(true);
@@ -248,13 +283,21 @@ function DatePickerPanel(props: DatePickerProps) {
   const elegir = (iso: string) => {
     if (fuera(iso)) return;
     setFoco(iso);
-    if (!rango) return setBorrador({ desde: iso, hasta: "" });
-    setBorrador((b) => (!b.desde || b.hasta || iso < b.desde ? { desde: iso, hasta: "" } : { desde: b.desde, hasta: iso }));
+    if (!dosExtremos) return setBorrador({ desde: iso, hasta: "" });
+    setHover("");
+    setBorrador((b) => {
+      if (!b.desde || b.hasta) return { desde: iso, hasta: "" };
+      if (iso >= b.desde) return { desde: b.desde, hasta: iso };
+      // El segundo cae antes del primero: el filtro vuelve a empezar; al agendar se ordenan.
+      return periodo ? { desde: iso, hasta: b.desde } : { desde: iso, hasta: "" };
+    });
   };
   const aplicar = () => {
-    if (rango) {
+    if (props.modo === "range") {
       const d = borrador.desde, h = borrador.hasta || borrador.desde;
       props.onChange(isoADmy(d), isoADmy(h));
+    } else if (props.modo === "dias") {
+      props.onChange(isoADmy(borrador.desde), borrador.hasta > borrador.desde ? isoADmy(borrador.hasta) : "");
     } else props.onChange(isoADmy(borrador.desde));
     cerrar();
   };
@@ -273,16 +316,30 @@ function DatePickerPanel(props: DatePickerProps) {
       return { a: a + Math.floor(t / 12), m: ((t % 12) + 12) % 12 };
     });
 
+  /** El Tab da la vuelta dentro de la ventana y no llega a la hoja que contiene el campo. */
+  const retenerTab = (e: KeyboardEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const f = [...(pop.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])].filter((b) => !b.disabled && b.tabIndex !== -1);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.shiftKey ? i === 0 : i === f.length - 1) {
+      e.preventDefault();
+      f[e.shiftKey ? f.length - 1 : 0].focus();
+    }
+  };
   const alTeclear = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (periodo && e.key === "Tab") return retenerTab(e);
     const paso = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     const enGrilla = (e.target as HTMLElement).dataset?.dia;
     if (paso && enGrilla) {
       e.preventDefault();
       const n = sumarDias(foco, paso);
+      // Al agendar, las flechas no entran en los días que no se pueden elegir.
+      if (periodo && fuera(n)) return;
       setFoco(n);
       const [a, m] = partes(n);
       if (a !== vista.a || m - 1 !== vista.m) setVista({ a, m: m - 1 });
-      if (rango && borrador.desde && !borrador.hasta) setHover(n);
+      if (dosExtremos && borrador.desde && !borrador.hasta) setHover(n);
     }
     if ((e.key === "PageUp" || e.key === "PageDown") && enGrilla) {
       e.preventDefault();
@@ -296,16 +353,26 @@ function DatePickerPanel(props: DatePickerProps) {
     return [...Array<null>(hueco).fill(null), ...Array.from({ length: diasDelMes(vista.a, vista.m) }, (_, i) => isoDe(vista.a, vista.m, i + 1))];
   }, [vista]);
 
-  const eligiendoFin = rango && !!borrador.desde && !borrador.hasta;
-  const finVisible = borrador.hasta || (eligiendoFin && hover && hover >= borrador.desde ? hover : "");
-  const atajoActivo = rango ? ATAJOS.find((a) => {
+  const eligiendoFin = dosExtremos && !!borrador.desde && !borrador.hasta;
+  // Los extremos que se ven: los elegidos o, mientras falta el segundo, los que dejaría el puntero.
+  let iniVisible = borrador.desde;
+  let finVisible = borrador.hasta;
+  if (eligiendoFin && hover) {
+    if (hover >= borrador.desde) finVisible = hover;
+    else if (periodo) [iniVisible, finVisible] = [hover, borrador.desde];
+  }
+  const atajoActivo = atajos?.find((a) => {
     const [d, h] = a.rango(hoy);
     return d === borrador.desde && (max && h > max ? max : h) === borrador.hasta;
-  })?.id : undefined;
+  })?.id;
   const sigDesactivado = !!max && isoDe(vista.m === 11 ? vista.a + 1 : vista.a, (vista.m + 1) % 12, 1) > max;
   const antDesactivado = !!min && finDeMes(vista.m === 0 ? vista.a - 1 : vista.a, (vista.m + 11) % 12) < min;
-  const texto = rango ? textoPeriodo(valorDesde, valorHasta) : valorDesde ? corta(valorDesde, true) : "";
-  const textoBorrador = rango ? textoPeriodo(borrador.desde, borrador.hasta) : borrador.desde ? corta(borrador.desde, true) : "";
+  /** En `dias` un solo día es un período que empieza y termina en él: nunca «Desde …». */
+  const textoDe = (d: string, h: string) =>
+    rango ? textoPeriodo(d, h) : !d ? "" : periodo ? textoPeriodo(d, h || d) : corta(d, true);
+  const texto = textoDe(valorDesde, valorHasta);
+  const textoBorrador = textoDe(borrador.desde, borrador.hasta);
+  const porDefecto = rango ? "Todas las fechas" : periodo ? "Elige uno o dos días" : "dd-mm-aaaa";
 
   // Si cambia el foco a un día que el borrador no tiene, la grilla igual debe mostrarlo.
   useEffect(() => {
@@ -327,7 +394,7 @@ function DatePickerPanel(props: DatePickerProps) {
         disabled={deshabilitado}
         onClick={() => (abierto ? cerrar(false) : abrir())}
       >
-        <span>{texto || placeholder || (rango ? "Todas las fechas" : "dd-mm-aaaa")}</span>
+        <span>{texto || placeholder || porDefecto}</span>
         <Icono d="M7 3v4M17 3v4M4 9h16M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
       </button>
       {abierto && typeof document !== "undefined"
@@ -339,14 +406,22 @@ function DatePickerPanel(props: DatePickerProps) {
                 role="dialog"
                 aria-modal={celular || undefined}
                 aria-label={etiqueta ?? (rango ? "Elegir período" : "Elegir fecha")}
-                className={`dp-pop${rango ? " con-atajos" : ""}${celular ? " celular" : ""}`}
+                aria-describedby={periodo ? idAyuda : undefined}
+                className={`dp-pop${atajos ? " con-atajos" : ""}${celular ? " celular" : ""}`}
                 style={pos ? { top: pos.top, left: pos.left } : celular ? undefined : { visibility: "hidden", top: 0, left: 0 }}
                 onKeyDown={alTeclear}
               >
-                {rango ? (
+                {atajos ? (
                   <div className="dp-atajos" role="group" aria-label="Atajos">
-                    {ATAJOS.map((a) => (
-                      <button key={a.id} type="button" className={a.id === "mes" || a.id === "anio" ? "dp-grupo" : undefined} aria-pressed={atajoActivo === a.id} onClick={() => usarAtajo(a)}>
+                    {atajos.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        className={a.id === "mes" || a.id === "anio" || a.id === "semana" ? "dp-grupo" : undefined}
+                        aria-pressed={atajoActivo === a.id}
+                        disabled={periodo && a.rango(hoy).some((d) => fuera(d))}
+                        onClick={() => usarAtajo(a)}
+                      >
                         {a.label}
                       </button>
                     ))}
@@ -364,7 +439,7 @@ function DatePickerPanel(props: DatePickerProps) {
                       <Icono d="m9 6 6 6-6 6" />
                     </button>
                   </div>
-                  <div className={`dp-grid${borrador.desde && finVisible ? " con-rango" : ""}`} role="group" aria-label={rango ? "Días del período" : "Días"}>
+                  <div className={`dp-grid${iniVisible && finVisible ? " con-rango" : ""}`} role="group" aria-label={rango ? "Días del período" : "Días"}>
                     {DIAS.map((d, i) => (
                       <span key={i} className="dp-dow" aria-hidden="true">
                         {d}
@@ -372,9 +447,12 @@ function DatePickerPanel(props: DatePickerProps) {
                     ))}
                     {celdas.map((iso, i) => {
                       if (!iso) return <span key={`h${i}`} />;
-                      const ini = iso === borrador.desde;
+                      const ini = iso === iniVisible;
                       const fin = !!finVisible && iso === finVisible;
-                      const dentro = !!borrador.desde && !!finVisible && iso > borrador.desde && iso < finVisible;
+                      const dentro = !!iniVisible && !!finVisible && iso > iniVisible && iso < finVisible;
+                      // En `dias`, un día solo no es «inicio» ni «término» de nada.
+                      const unoSolo = periodo && (!finVisible || finVisible === iniVisible);
+                      const extremo = unoSolo ? "" : ini && dosExtremos ? ", inicio" : fin ? ", término" : "";
                       const off = !!fuera(iso);
                       const n = dias[iso] ?? 0;
                       const cls = ["dp-dia", ini && "es-ini", fin && "es-fin", dentro && "es-dentro", ini && (fin || !finVisible) && "es-uno", iso === hoy && "es-hoy", n > 0 && "con-visitas"]
@@ -390,7 +468,7 @@ function DatePickerPanel(props: DatePickerProps) {
                           tabIndex={iso === foco ? 0 : -1}
                           aria-pressed={ini || fin}
                           aria-current={iso === hoy ? "date" : undefined}
-                          aria-label={`${larga(iso)}${n ? `, ${n} ${n === 1 ? "visita" : "visitas"}` : ""}${ini && rango ? ", inicio" : fin ? ", término" : ""}`}
+                          aria-label={`${larga(iso)}${n ? `, ${n} ${n === 1 ? "visita" : "visitas"}` : ""}${extremo}`}
                           onMouseEnter={() => eligiendoFin && setHover(iso)}
                           onClick={() => elegir(iso)}
                         >
@@ -399,6 +477,11 @@ function DatePickerPanel(props: DatePickerProps) {
                       );
                     })}
                   </div>
+                  {periodo ? (
+                    <p className="dp-ayuda" id={idAyuda}>
+                      {eligiendoFin ? "Aplica para ese día solo, o elige otro para un período." : "Elige un día, o dos para un período."}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="dp-pie">
                   <span className="dp-sel" aria-live="polite">
@@ -426,10 +509,6 @@ function DatePickerPanel(props: DatePickerProps) {
 
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const may = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-const diaSemana = (iso: string) => {
-  const [a, m, d] = partes(iso);
-  return new Date(Date.UTC(a, m - 1, d)).getUTCDay();
-};
 /** «Miércoles 25 de noviembre» (dpTxt de la demo). */
 const textoDia = (iso: string) => {
   const [, m, d] = partes(iso);
@@ -518,7 +597,7 @@ function SelectorDemo(props: Extract<DatePickerProps, { modo: "single" }>) {
     cerrar();
   };
 
-  const lunes = sumarDias(hoy, (8 - diaSemana(hoy)) % 7 || 7);
+  const lunes = proximoLunes(hoy);
   const atajos: [string, string][] = [
     ["Hoy", hoy],
     ["Mañana", sumarDias(hoy, 1)],

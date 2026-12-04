@@ -1,6 +1,7 @@
 "use client";
 
 import DatePicker from "@/components/ui/DatePicker";
+import PanelFiltros from "@/components/ui/PanelFiltros";
 import Espera from "@/components/ui/Espera";
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { FormValores } from "@/components/admin/Dialogo";
@@ -30,9 +31,7 @@ import {
   type OpcionesFiltroVisitas,
   type PaginaVisitas,
 } from "@/lib/ui/filtros-visitas";
-import { nombreArchivoActa, nombreZipActas } from "@/lib/ui/nombre-acta";
-import { armarZip } from "@/lib/ui/zip";
-import { NOMBRE_CONSTANCIA, armarArchivosZip, reunirActas } from "@/lib/ui/zip-actas";
+import { descargarActasCompletas, textoDescargaActas } from "@/lib/ui/descargar-actas";
 import { puede, useReferencias } from "@/lib/ui/referencias";
 import type { Visita, EstadoVisita } from "@/lib/types";
 
@@ -112,10 +111,9 @@ export default function VisitasTable({
   // Con `porMall` el diálogo de la ruta abre eligiendo tiendas de un mall, y
   // con `inicial` trae lo que ya se había escrito en "Nueva visita".
   const [masivas, setMasivas] = useState<{ porMall: boolean; inicial?: FormValores } | null>(null);
-  // "Acciones múltiples": con el modo prendido, el clic en una fila la marca en
-  // vez de abrir su acta. Lo marcado se guarda entero y sobrevive a los
-  // filtros y a las páginas, para poder juntar visitas de varias búsquedas.
-  const [seleccionando, setSeleccionando] = useState(false);
+  // La casilla de cada fila la marca (el resto de la fila abre el acta). Lo
+  // marcado se guarda entero y sobrevive a los filtros y a las páginas, para
+  // poder juntar visitas de varias búsquedas.
   const [marcadas, setMarcadas] = useState<Visita[]>([]);
   const [lote, setLote] = useState<AccionLote | null>(null);
   const [verFiltros, setVerFiltros] = useState(false);
@@ -140,7 +138,7 @@ export default function VisitasTable({
     return () => document.removeEventListener("keydown", alTeclear);
   }, []);
 
-  // El permiso abre la selección; cada acción pide además el suyo.
+  // El permiso pone las casillas; cada acción pide además el suyo.
   const accionesLote: { accion: AccionLote; label: string }[] = puede(ref, "visitas.masivo")
     ? [
         ...(puede(ref, "visitas.editar") ? [{ accion: "modificar" as const, label: "Editar o reagendar" }] : []),
@@ -150,7 +148,7 @@ export default function VisitasTable({
     : [];
   // Las eliminadas solo se miran: sobre ellas no hay nada que marcar.
   const verEliminadas = f.estados.includes(ELIMINADAS);
-  const conCasillas = seleccionando && !verEliminadas;
+  const conCasillas = accionesLote.length > 0 && !verEliminadas;
   const esMarcada = (folio: string) => marcadas.some((m) => m.folio === folio);
   // Las de la página a la vista van con lo que acaba de traer el servidor.
   const seleccionadas = useMemo(
@@ -170,29 +168,10 @@ export default function VisitasTable({
     }
     setDescargando(true);
     try {
-      const { actas, fallidas, incidencias } = await reunirActas(cerradasMarcadas);
-      if (actas.length === 0) {
-        aviso("No se pudo descargar ninguna acta.");
-        return;
-      }
-      // Una sola acta sin fotos ni videos baja como PDF suelto; el resto, en un .zip con una carpeta por local.
-      const unica = actas.length === 1 && actas[0].medios.length === 0 && incidencias.length === 0;
-      const blob = unica
-        ? new Blob([actas[0].pdf as BlobPart], { type: "application/pdf" })
-        : armarZip(armarArchivosZip(actas, incidencias));
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = unica ? nombreArchivoActa(actas[0].visita) : nombreZipActas(actas.map((x) => x.visita));
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      const omitidas = seleccionadas.length - cerradasMarcadas.length;
-      const notas = [
-        omitidas ? `${omitidas} sin acta cerrada` : "",
-        fallidas.length ? `no se pudo: ${fallidas.join(", ")}` : "",
-        incidencias.length ? `${incidencias.length} archivo${incidencias.length === 1 ? "" : "s"} sin incluir, ver ${NOMBRE_CONSTANCIA}` : "",
-      ].filter(Boolean);
-      aviso(`${actas.length} ${unica ? "acta descargada" : "actas descargadas"}${notas.length ? ` (${notas.join("; ")})` : ""}.`);
+      const r = await descargarActasCompletas(cerradasMarcadas);
+      aviso(r.bajadas ? textoDescargaActas(r, seleccionadas.length - cerradasMarcadas.length) : "No se pudo descargar ninguna acta.");
+    } catch {
+      aviso("No se pudo armar la descarga. Inténtalo otra vez.");
     } finally {
       setDescargando(false);
     }
@@ -200,11 +179,6 @@ export default function VisitasTable({
 
   function alternar(v: Visita) {
     setMarcadas((prev) => (prev.some((m) => m.folio === v.folio) ? prev.filter((m) => m.folio !== v.folio) : [...prev, v]));
-  }
-
-  function salirDeSeleccion() {
-    setSeleccionando(false);
-    setMarcadas([]);
   }
 
   const { regiones, malls, clientes, marcas, tiendas } = opciones;
@@ -287,8 +261,7 @@ export default function VisitasTable({
   }
 
   // Las fechas se escriben y viajan juntas con «Ver resultados».
-  function verResultados(e: React.FormEvent) {
-    e.preventDefault();
+  function verResultados() {
     if (fechas.desde && fechas.hasta && fechas.desde > fechas.hasta) return;
     if (fechas.desde !== f.desde || fechas.hasta !== f.hasta) ir(fechas);
     setVerFiltros(false);
@@ -331,17 +304,6 @@ export default function VisitasTable({
             </p>
           </div>
           <div className="v-actions">
-            {accionesLote.length ? (
-              <button
-                type="button"
-                className="btn-out"
-                aria-pressed={seleccionando}
-                onClick={() => (seleccionando ? salirDeSeleccion() : setSeleccionando(true))}
-              >
-                <Icono nombre="multiple" />
-                {seleccionando ? "Salir de acciones múltiples" : "Acciones múltiples"}
-              </button>
-            ) : null}
             {permiteCrear && puede(ref, "visitas.crear") ? (
               <>
                 <button type="button" className="btn-out" onClick={() => setMasivas({ porMall: false })}>
@@ -385,10 +347,11 @@ export default function VisitasTable({
               <button
                 type="button"
                 className={chips.length ? "v-fbtn on" : "v-fbtn"}
+                aria-haspopup="dialog"
                 aria-expanded={verFiltros}
-                aria-controls="vi-filtros"
+                aria-controls={verFiltros ? "vi-filtros" : undefined}
                 aria-label={chips.length ? `Filtros, ${plural(chips.length, "puesto", "puestos")}` : "Filtros"}
-                onClick={() => setVerFiltros((x) => !x)}
+                onClick={() => setVerFiltros(true)}
               >
                 <Icono nombre="filtros" />
                 Filtros
@@ -397,44 +360,44 @@ export default function VisitasTable({
             </div>
           </div>
 
+          {/* Los selectores aplican al elegir (la lista de atrás se actualiza); el período, con «Ver resultados». */}
           {verFiltros ? (
-            <form className="v-filters" id="vi-filtros" onSubmit={verResultados} noValidate>
-              <div className="v-fgrid">
-                {selectores.map((c) => (
-                  <div className="fr" key={c.id}>
-                    <label htmlFor={c.id}>{c.label}</label>
-                    <SelectMultiple
-                      id={c.id}
-                      valores={c.valores}
-                      opciones={c.opciones}
-                      onChange={(v) => ir({ [c.campo]: v })}
-                      textoVacio={c.vacio}
-                      ariaLabel={c.label}
-                    />
-                  </div>
-                ))}
-                <div className="fr">
-                  <label htmlFor="fv-periodo">Período</label>
-                  {/* Visitas tiene programadas hacia adelante: aquí los días futuros sí se eligen. */}
-                  <DatePicker
-                    modo="range"
-                    id="fv-periodo"
-                    desde={isoADmy(fechas.desde)}
-                    hasta={isoADmy(fechas.hasta)}
-                    maximo={null}
-                    onChange={(d, h) => setFechas({ desde: dmyAIso(d), hasta: dmyAIso(h) })}
+            <PanelFiltros
+              id="vi-filtros"
+              onCerrar={() => {
+                // Cerrar sin «Ver resultados» descarta el período a medio elegir.
+                setFechas({ desde: f.desde, hasta: f.hasta });
+                setVerFiltros(false);
+              }}
+              onLimpiar={limpiar}
+              onVerResultados={verResultados}
+            >
+              {selectores.map((c) => (
+                <div className="fr" key={c.id}>
+                  <label htmlFor={c.id}>{c.label}</label>
+                  <SelectMultiple
+                    id={c.id}
+                    valores={c.valores}
+                    opciones={c.opciones}
+                    onChange={(v) => ir({ [c.campo]: v })}
+                    textoVacio={c.vacio}
+                    ariaLabel={c.label}
                   />
                 </div>
+              ))}
+              <div className="fr">
+                <label htmlFor="fv-periodo">Período</label>
+                {/* Visitas tiene programadas hacia adelante: aquí los días futuros sí se eligen. */}
+                <DatePicker
+                  modo="range"
+                  id="fv-periodo"
+                  desde={isoADmy(fechas.desde)}
+                  hasta={isoADmy(fechas.hasta)}
+                  maximo={null}
+                  onChange={(d, h) => setFechas({ desde: dmyAIso(d), hasta: dmyAIso(h) })}
+                />
               </div>
-              <div className="v-fbtns">
-                <button type="button" className="btn-out sm" onClick={limpiar}>
-                  Limpiar
-                </button>
-                <button type="submit" className="btn-pri sm">
-                  Ver resultados
-                </button>
-              </div>
-            </form>
+            </PanelFiltros>
           ) : null}
 
           {chips.length ? (
@@ -453,19 +416,16 @@ export default function VisitasTable({
             </div>
           ) : null}
 
-          {conCasillas ? (
+          {/* La barra de acciones aparece con la primera casilla marcada. */}
+          {conCasillas && marcadas.length > 0 ? (
             <div className="v-bulk">
               <div className="v-bulk-ops">
                 <span className="v-bulk-n" aria-live="polite">
-                  {marcadas.length === 0
-                    ? "Marca las visitas en la tabla"
-                    : plural(seleccionadas.length, "visita marcada", "visitas marcadas")}
+                  {plural(seleccionadas.length, "visita marcada", "visitas marcadas")}
                 </span>
-                {marcadas.length > 0 ? (
-                  <button type="button" className="enlace" onClick={() => setMarcadas([])}>
-                    Desmarcar todas
-                  </button>
-                ) : null}
+                <button type="button" className="enlace" onClick={() => setMarcadas([])}>
+                  Desmarcar todas
+                </button>
                 <button
                   type="button"
                   className="btn-out sm"
@@ -517,7 +477,7 @@ export default function VisitasTable({
                 </tr>
               </thead>
               <tbody>
-                {lento ? <SkFilas columnas={(conCasillas ? 1 : 0) + (mostrarMotivo ? 7 : 6)} filas={Math.min(12, Math.max(3, visitas.length))} /> : null}
+                {lento ? <SkFilas columnas={columnas} filas={Math.min(12, Math.max(3, visitas.length))} /> : null}
                 {!lento && visitas.map((v, i) => {
                   const cliente =
                     v.marca && v.marca.nombre !== v.cliente?.nombreFantasia
@@ -538,10 +498,17 @@ export default function VisitasTable({
                       ) : null}
                       <tr
                         className={`v-row${conCasillas && esMarcada(v.folio) ? " is-sel" : ""}${nuevaFolio === v.folio ? " new-row" : ""}`}
-                        onClick={() => (conCasillas ? alternar(v) : router.push(`/admin/visitas/${v.folio}`))}
+                        onClick={() => router.push(`/admin/visitas/${v.folio}`)}
                       >
                         {conCasillas ? (
-                          <td className="c-sel">
+                          // Toda la celda es de la casilla: un clic que no le atine por poco no abre el acta.
+                          <td
+                            className="c-sel"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (e.target === e.currentTarget) alternar(v);
+                            }}
+                          >
                             <input
                               type="checkbox"
                               checked={esMarcada(v.folio)}
@@ -583,6 +550,17 @@ export default function VisitasTable({
                           ) : (
                             <span className={`pill ${PILL_VISITA[v.estado]}`}>{ESTADO_VISITA_LABEL[v.estado]}</span>
                           )}
+                          {/* Los problemas que levantó la visita. Los de una eliminada no cuentan: se van con ella. */}
+                          {!v.eliminacion && v.problemas?.length ? (
+                            <span
+                              className="v-pbn"
+                              role="img"
+                              title="Problemas registrados"
+                              aria-label={plural(v.problemas.length, "problema registrado", "problemas registrados")}
+                            >
+                              {v.problemas.length}
+                            </span>
+                          ) : null}
                           {/* El acta se corrigió después de cerrarla: qué parte y por qué, al pasar el mouse y en el acta. */}
                           {v.ediciones?.length ? (
                             <span

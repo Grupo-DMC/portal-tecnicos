@@ -161,6 +161,30 @@ export function calificado(objeto: Objeto): string {
 }
 
 /**
+ * Tablas de otro sistema que la app solo LEE, y solo si están: no las crea
+ * ninguna migración de este repo, así que no van en OBJETOS (el test del
+ * registro y `npm run verificar-ubicacion` las darían por faltantes en
+ * DMC_Contingencia). Cada una dice a qué grupo pertenece y sigue su variable:
+ *
+ *   cliente_logo  la crea sys_clientes (sql/migracion-001-logo-del-cliente.sql)
+ *                 en clientes.cliente_logo de DMC_Core. Con
+ *                 DB_SCHEMA_CLIENTES=clientes se lee de ahí; sin la variable
+ *                 se busca en DB_SCHEMA (dmc.cliente_logo, que no existe) y la
+ *                 app sigue sin logos (ver lib/data/cliente-logo.ts).
+ */
+export const AJENOS = {
+  cliente_logo: "clientes",
+} as const satisfies Record<string, GrupoEsquema>;
+
+export type Ajeno = keyof typeof AJENOS;
+
+/** `esquema.tabla` de una tabla ajena. Quien la lee comprueba antes que exista. */
+export function ajeno(objeto: Ajeno): string {
+  if (!Object.prototype.hasOwnProperty.call(AJENOS, objeto)) throw new Error(`"${String(objeto)}" no es una tabla ajena conocida; agrégala a AJENOS en lib/db/esquema.ts.`);
+  return `${esquema(AJENOS[objeto])}.${objeto}`;
+}
+
+/**
  * Nombres calificados con el esquema vigente. Se resuelve en cada acceso, no al
  * importar, así que un cambio de entorno (los tests lo hacen) se respeta.
  *

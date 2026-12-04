@@ -15,14 +15,24 @@ import type { ResumenCliente } from "@/lib/data/clientes-ficha";
 import type { Cliente } from "@/lib/types";
 import SelectBuscable from "@/components/ui/SelectBuscable";
 import ClienteHoja from "./ClienteHoja";
-import { IC, Paginador, fmt, mono } from "./comun";
+import { IC, Paginador, fmt } from "./comun";
+import LogoCliente from "./LogoCliente";
 
 type Tab = "activos" | "plan" | "sinloc" | "inactivos" | "todos";
 type Orden = "locales" | "nombre" | "visita";
 const POR_PAGINA = 25;
 const VACIO: ResumenCliente = { activos: 0, inactivos: 0, malls: 0, ultimaVisita: null };
 
-export default function ClientesView({ clientes, resumen }: { clientes: Cliente[]; resumen: Record<number, ResumenCliente> }) {
+export default function ClientesView({
+  clientes,
+  resumen,
+  logos = {},
+}: {
+  clientes: Cliente[];
+  resumen: Record<number, ResumenCliente>;
+  /** Marca de tiempo del logo de cada cliente que tiene uno (lib/data/cliente-logo.ts). */
+  logos?: Record<number, string>;
+}) {
   const router = useRouter();
   const ref = useReferencias();
   const { toast, aviso } = useToast();
@@ -193,9 +203,7 @@ export default function ClientesView({ clientes, resumen }: { clientes: Cliente[
                       <tr key={c.id} className="v-row" onClick={(e) => abrir(e, c.id)}>
                         <td>
                           <span className="cl-who">
-                            <span className="cl-mono" aria-hidden="true">
-                              {mono(c.nombreFantasia)}
-                            </span>
+                            <LogoCliente clienteId={c.id} nombre={c.nombreFantasia} version={logos[c.id]} />
                             <span>
                               <Link className="cl-name" href={`/admin/clientes/${c.id}`}>
                                 {c.nombreFantasia}

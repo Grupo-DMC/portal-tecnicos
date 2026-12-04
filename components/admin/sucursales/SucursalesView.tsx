@@ -4,7 +4,7 @@
 // (renderSucursales, suMatch, suFillFilters, suS, SU_F0). Filtra y pagina el
 // servidor (listaSucursalesAction), de a 20.
 
-import { useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { useAtajoBuscar, useBusquedaServidor } from "@/lib/ui/busqueda";
 import { useRecordado } from "@/lib/ui/filtro-recordado";
 import { SkFilas } from "@/components/ui/Skeleton";
@@ -19,6 +19,7 @@ import { REGIONES, regionCorta } from "@/lib/ui/regiones";
 import { FILTRO_SUCURSALES_INICIAL, POR_PAGINA_SUCURSALES, type FiltroSucursales } from "@/lib/ui/sucursales";
 import type { IndicadoresSucursales, OpcionesFiltroSucursales, PaginaSucursales } from "@/lib/data/sucursales-ficha";
 import SelectBuscable from "@/components/ui/SelectBuscable";
+import PanelFiltros from "@/components/ui/PanelFiltros";
 import SucursalHoja from "./SucursalHoja";
 import AltaMasivaHoja from "./AltaMasivaHoja";
 import { ICS, corto } from "./comun";
@@ -127,8 +128,7 @@ export default function SucursalesView({
       aplicar(SU_F0());
     } else aplicar({ ...f, [k]: k === "est" ? "activa" : "" });
   }
-  function verResultados(e: FormEvent) {
-    e.preventDefault();
+  function verResultados() {
     if (panel) aplicar(panel);
     setPanel(null);
   }
@@ -217,9 +217,10 @@ export default function SucursalesView({
                 className={`v-fbtn${chips.length ? " on" : ""}`}
                 type="button"
                 id="suFiltersBtn"
+                aria-haspopup="dialog"
                 aria-expanded={panel !== null}
-                aria-controls="suFilters"
-                onClick={() => setPanel((p) => (p ? null : { ...f }))}
+                aria-controls={panel ? "suFilters" : undefined}
+                onClick={() => setPanel({ ...f })}
               >
                 {ICS.filtros}Filtros
                 <span className="v-fbadge" id="suFiltersN" hidden={!chips.length}>
@@ -229,8 +230,18 @@ export default function SucursalesView({
             </div>
           </div>
 
-          <form className="v-filters" id="suFilters" hidden={panel === null} noValidate onSubmit={verResultados}>
-            <div className="v-fgrid su-fgrid">
+          {/* Lo elegido queda en borrador (`panel`) hasta «Ver resultados»; cerrar sin aplicar lo descarta. */}
+          {panel ? (
+            <PanelFiltros
+              id="suFilters"
+              claseGrilla="su-fgrid"
+              onCerrar={() => setPanel(null)}
+              onLimpiar={() => {
+                aplicar(SU_F0());
+                setPanel(null);
+              }}
+              onVerResultados={verResultados}
+            >
               <div className="fr">
                 <label htmlFor="sfCliente">Cliente</label>
                 {sel("sfCliente", "cliente", [["", "Todos"], ...opciones.clientes.map((c): [string, string] => [String(c.id), c.nombre])])}
@@ -279,24 +290,8 @@ export default function SucursalesView({
                   ["", "Todas"],
                 ])}
               </div>
-            </div>
-            <div className="v-fbtns">
-              <button
-                className="btn-out sm"
-                type="button"
-                id="sfClear"
-                onClick={() => {
-                  aplicar(SU_F0());
-                  setPanel(null);
-                }}
-              >
-                Limpiar
-              </button>
-              <button className="btn-pri sm" type="submit">
-                Ver resultados
-              </button>
-            </div>
-          </form>
+            </PanelFiltros>
+          ) : null}
 
           <div className="v-active" id="suActive" hidden={!chips.length}>
             {chips.map(([key, v]) => (

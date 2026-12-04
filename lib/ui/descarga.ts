@@ -7,6 +7,18 @@ export function extensionDe(mime: string | null | undefined, porDefecto: string)
   return sub === "jpeg" ? "jpg" : sub === "quicktime" ? "mov" : sub;
 }
 
+/** Entrega al usuario un archivo armado en el navegador, con ese nombre. */
+export function guardarArchivo(blob: Blob, nombre: string): void {
+  const objeto = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = objeto;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(objeto), 10_000);
+}
+
 /**
  * Baja los archivos y los entrega juntos en un solo .zip. Va sin comprimir
  * (nivel 0): fotos y videos ya vienen comprimidos y así no se gasta tiempo ni
@@ -29,14 +41,7 @@ export async function descargarZip(archivos: ArchivoADescargar[], nombreZip: str
   if (n === 0) return 0;
 
   const zip = zipSync(entradas, { level: 0 });
-  const objeto = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
-  const enlace = document.createElement("a");
-  enlace.href = objeto;
-  enlace.download = nombreZip;
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(objeto), 10_000);
+  guardarArchivo(new Blob([zip as BlobPart], { type: "application/zip" }), nombreZip);
   return n;
 }
 

@@ -7,7 +7,7 @@ import { T } from "@/lib/db/esquema";
 import { hoyISO, sumarDias } from "@/lib/ui/fecha";
 
 // «Nueva visita» del panel (#mNew de panel-operacion.html) en la app de verdad:
-// plegables, «Buscar por mall», «Con margen», la hora de las instalaciones, el
+// plegables, «Buscar por mall», la fecha de uno o dos días, la hora de las instalaciones, el
 // ayudante, el contacto en tienda, los adjuntos, guardar y cerrar con Esc.
 // Lo que se siembra acá se borra al terminar, y la visita creada queda inactiva.
 
@@ -95,15 +95,24 @@ function png(): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), trozo("IHDR", ihdr), trozo("IDAT", deflateSync(filas)), trozo("IEND", Buffer.alloc(0))]);
 }
 
-/** Elige en el DatePicker que abre `campo` el día `iso` (con `etiqueta`, la ventana toma ese nombre). */
-async function elegirDia(page: Page, campo: string, iso: string, nombre = "Elegir fecha") {
+/**
+ * En el calendario que abre `campo`, pulsa los días `isos` (uno = ese día, dos = el período)
+ * y aplica. Con `aplicar: false` deja la ventana abierta y la devuelve.
+ */
+async function elegirDias(page: Page, campo: string, isos: string[], { aplicar = true } = {}) {
   await page.locator(campo).click();
-  const cal = page.getByRole("dialog", { name: nombre });
+  const cal = page.getByRole("dialog", { name: "Elegir fecha" });
   await expect(cal).toBeVisible();
-  if (!(await cal.locator(`[data-dia="${iso}"]`).count())) await cal.getByRole("button", { name: "Ver mes siguiente" }).click();
-  await cal.locator(`[data-dia="${iso}"]`).click();
+  for (const iso of isos) {
+    for (let i = 0; i < 2 && !(await cal.locator(`[data-dia="${iso}"]`).count()); i++) {
+      await cal.getByRole("button", { name: "Ver mes siguiente" }).click();
+    }
+    await cal.locator(`[data-dia="${iso}"]`).click();
+  }
+  if (!aplicar) return cal;
   await cal.getByRole("button", { name: "Aplicar" }).click();
   await expect(cal).toHaveCount(0);
+  return cal;
 }
 
 const msg = (page: Page, id: string) => page.locator(`#${id}`);
@@ -132,8 +141,9 @@ test("Nueva visita: igual a la demo, valida en línea y programa la visita", asy
     await expect(panel.locator("#nvTec")).toHaveValue("Tecnica Ficticia");
     await expect(panel.locator("#nvAyu")).toHaveValue("Sin ayudante, va solo");
     await expect(panel.locator("#nvByMall")).not.toBeChecked();
-    await expect(panel.locator("#nvMargen")).not.toBeChecked();
-    await expect(panel.locator("#nvHastaWrap")).toBeHidden();
+    // Un solo calendario: sin casilla «Con margen» ni segundo selector.
+    await expect(panel.locator("#nvMargen, #nvHasta")).toHaveCount(0);
+    await expect(panel.locator("#nvFechaAyuda")).toHaveText("Un día, o dos para un período.");
     await expect(panel.locator(".phone span")).toHaveText("+56");
     await expect(panel.locator("#nvHoraLbl")).toHaveText("Hora de llegada (opcional)");
   });
@@ -149,20 +159,35 @@ test("Nueva visita: igual a la demo, valida en línea y programa la visita", asy
     await expect(panel.locator("#nvSuc")).toHaveValue("Tienda E2E Centro");
   });
 
-  await test.step("«Con margen»: la fecha límite parte igual y no puede quedar antes", async () => {
-    await panel.locator("#nvMargen").check();
-    await expect(panel.locator("#nvHastaWrap")).toBeVisible();
-    await expect(panel.locator("#nvHasta")).toHaveText(await panel.locator("#nvFecha").innerText());
-    // La programada pasa a mañana; la límite sigue en hoy.
-    await elegirDia(page, "#nvFecha", sumarDias(hoyISO(), 1));
+  await test.step("fecha: un día, dos días (en cualquier orden) o el mismo dos veces, en un solo calendario", async () => {
+    const [manana, en3] = [sumarDias(hoyISO(), 1), sumarDias(hoyISO(), 3)];
+    // El segundo antes que el primero: se ordenan.
+    const cal = await elegirDias(page, "#nvFecha", [en3, manana], { aplicar: false });
+    await expect(cal).toHaveAccessibleDescription("Elige un día, o dos para un período.");
+    await expect(cal.locator(".dp-sel")).toContainText("–");
+    await expect(cal.locator(`[data-dia="${manana}"]`)).toHaveClass(/es-ini/);
+    await expect(cal.locator(`[data-dia="${en3}"]`)).toHaveClass(/es-fin/);
+    await cal.getByRole("button", { name: "Aplicar" }).click();
+    await expect(panel.locator("#nvFecha")).toContainText("–");
+    await expect(panel.locator("#nvFecha")).not.toContainText("Desde");
+    // Ya con período, un clic empieza de nuevo; el mismo día dos veces es un solo día.
+    await elegirDias(page, "#nvFecha", [manana, manana]);
+    await expect(panel.locator("#nvFecha")).not.toContainText("–");
+    // Esc cierra el calendario sin cerrar el panel.
+    await panel.locator("#nvFecha").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Elegir fecha" })).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    // Sin fecha: el error va en línea, con data-invalido y aria-describedby (el campo es un botón).
+    const vacio = await elegirDias(page, "#nvFecha", [], { aplicar: false });
+    await vacio.getByRole("button", { name: "Limpiar" }).click();
+    await vacio.getByRole("button", { name: "Aplicar" }).click();
     await enviar.click();
-    await expect(msg(page, "nvFechaMsg")).toHaveText("La fecha límite debe ser igual o posterior a la programada.");
-    // El selector de fechas es un botón: el error va con data-invalido y aria-describedby.
+    await expect(msg(page, "nvFechaMsg")).toHaveText("Elige la fecha programada.");
     await expect(panel.locator("#nvFecha")).toHaveAttribute("data-invalido", "true");
-    await expect(panel.locator("#nvFecha")).toHaveAttribute("aria-describedby", "nvFechaMsg");
-    await elegirDia(page, "#nvHasta", sumarDias(hoyISO(), 2), "Fecha límite");
+    await expect(panel.locator("#nvFecha")).toHaveAttribute("aria-describedby", /nvFechaMsg/);
+    await elegirDias(page, "#nvFecha", [manana]);
     await expect(msg(page, "nvFechaMsg")).toBeHidden();
-    await panel.locator("#nvMargen").uncheck();
   });
 
   await test.step("una instalación pide la hora", async () => {
@@ -276,11 +301,11 @@ test("Nueva visita: clic fuera cierra y no hay desborde de 320 a 1920 px", async
     const panel = page.getByRole("dialog", { name: "Nueva visita" });
     await expect(panel).toBeVisible();
     await panel.locator("#nvContacto summary").click();
-    // Con margen, las dos fechas caben en su columna sin pisar la hora.
-    await panel.locator("#nvMargen").check();
+    // Con un período, el campo de la fecha cabe en su columna sin pisar la hora.
+    await elegirDias(page, "#nvFecha", [sumarDias(hoyISO(), 1), sumarDias(hoyISO(), 20)]);
     const columna = (await panel.locator(".fr:has(#nvFecha)").boundingBox())!;
-    const hasta = (await panel.locator("#nvHasta").boundingBox())!;
-    expect(hasta.x + hasta.width, `fecha límite a ${ancho} px`).toBeLessThanOrEqual(columna.x + columna.width + 0.5);
+    const fecha = (await panel.locator("#nvFecha").boundingBox())!;
+    expect(fecha.x + fecha.width, `fecha a ${ancho} px`).toBeLessThanOrEqual(columna.x + columna.width + 0.5);
     // Nada se sale del panel ni de la página.
     const fuera = await panel.evaluate((hoja) => {
       const caja = hoja.getBoundingClientRect();

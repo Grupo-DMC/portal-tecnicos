@@ -25,7 +25,8 @@ vi.mock("@/app/actions/maestros", () => ({
 
 import NuevaVisitaHoja, { esInstalacion, motivoDeSucursal, motivoPorDefecto, precargaDeProblema } from "@/components/admin/NuevaVisitaHoja";
 import { guardarClienteAction, guardarMallAction, guardarSucursalAction } from "@/app/actions/maestros";
-import { hoyISO } from "@/lib/ui/fecha";
+import { textoPeriodo } from "@/components/ui/DatePicker";
+import { hoyISO, sumarDias } from "@/lib/ui/fecha";
 import { pintar } from "../helpers/componentes";
 import type { CatalogoMotivo } from "@/lib/types";
 
@@ -132,11 +133,53 @@ describe("Nueva visita (hoja de la demo)", () => {
     expect($("#nvHoraLbl").textContent).toBe("Hora de llegada (opcional)");
   });
 
-  it("envía el RUT formateado, el teléfono con +56 y, con margen del mismo día, sin fecha límite", async () => {
+  /** Pulsa esos días en el calendario de «Fecha» y aplica. */
+  async function elegirFecha(u: ReturnType<typeof userEvent.setup>, ...dias: string[]) {
+    await u.click($("#nvFecha"));
+    const cal = screen.getByRole("dialog", { name: "Elegir fecha" });
+    for (const iso of dias) {
+      for (let i = 0; i < 3 && !cal.querySelector(`[data-dia="${iso}"]`); i++) {
+        await u.click(within(cal).getByRole("button", { name: "Ver mes siguiente" }));
+      }
+      await u.click(cal.querySelector<HTMLElement>(`[data-dia="${iso}"]`)!);
+    }
+    await u.click(within(cal).getByRole("button", { name: "Aplicar" }));
+  }
+
+  it("la fecha es un solo calendario: dos días son el período y viajan los dos", async () => {
+    const u = abrir();
+    await listo();
+    expect(document.querySelector("#nvMargen, #nvHasta")).toBeNull();
+    expect($("#nvFecha")).toHaveTextContent(textoPeriodo(hoyISO(), hoyISO()));
+    expect($("#nvFechaAyuda").textContent).toBe("Un día, o dos para un período.");
+    const [a, b] = [sumarDias(hoyISO(), 1), sumarDias(hoyISO(), 4)];
+    await elegirFecha(u, a, b);
+    expect($("#nvFecha")).toHaveTextContent(textoPeriodo(a, b));
+    await u.type($("#nvNecesita"), "Calibrar");
+    await u.click(screen.getByRole("button", { name: "Programar visita" }));
+    await waitFor(() => expect(acciones.crearVisitaAction).toHaveBeenCalledWith(expect.objectContaining({ fechaProgramada: a, fechaHasta: b })));
+  }, 15_000);
+
+  it("sin fecha marca el error en el campo y no envía; Esc en el calendario no cierra el panel", async () => {
+    const u = abrir();
+    await u.click($("#nvFecha"));
+    await u.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Elegir fecha" })).toBeNull();
+    expect(onCerrar).not.toHaveBeenCalled();
+    await u.click($("#nvFecha"));
+    const cal = screen.getByRole("dialog", { name: "Elegir fecha" });
+    await u.click(within(cal).getByRole("button", { name: "Limpiar" }));
+    await u.click(within(cal).getByRole("button", { name: "Aplicar" }));
+    await u.click(screen.getByRole("button", { name: "Programar visita" }));
+    expect($("#nvFechaMsg").textContent).toBe("Elige la fecha programada.");
+    expect($("#nvFecha")).toHaveAttribute("data-invalido", "true");
+    expect(acciones.crearVisitaAction).not.toHaveBeenCalled();
+  });
+
+  it("envía el RUT formateado, el teléfono con +56 y, de un solo día, sin fecha límite", async () => {
     const u = abrir();
     await listo();
     await u.type($("#nvNecesita"), "Calibrar");
-    await u.click($("#nvMargen"));
     await u.click($("#nvContacto summary"));
     await u.type($("#nvResp"), "María Soto");
     await elegir(u, "#nvCargo", "Jefe de tienda");

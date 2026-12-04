@@ -14,6 +14,7 @@ import CambiarProblema from "@/components/admin/problemas/CambiarProblema";
 import Desplegable from "@/components/ui/Desplegable";
 import Icono from "@/components/ui/Icono";
 import PanelLateral from "@/components/ui/PanelLateral";
+import PanelFiltros from "@/components/ui/PanelFiltros";
 import SelectBuscable from "@/components/ui/SelectBuscable";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { marcarGestionProblemaAction } from "@/app/actions/admin";
@@ -301,11 +302,12 @@ export default function ProblemasView({
               <button
                 type="button"
                 className={chips.length ? "v-fbtn on" : "v-fbtn"}
+                aria-haspopup="dialog"
                 aria-expanded={verFiltros}
                 aria-label={chips.length ? `Filtros, ${plural(chips.length, "puesto", "puestos")}` : "Filtros"}
                 onClick={() => {
                   setBorrador(f);
-                  setVerFiltros((x) => !x);
+                  setVerFiltros(true);
                 }}
               >
                 <Icono nombre="filtros" />
@@ -314,45 +316,32 @@ export default function ProblemasView({
               </button>
             </div>
           </div>
+          {/* Lo elegido queda en borrador hasta «Ver resultados»; cerrar sin aplicar lo descarta. */}
           {verFiltros ? (
-            <form
-              className="v-filters"
-              onSubmit={(e) => {
-                e.preventDefault();
+            <PanelFiltros
+              onCerrar={() => setVerFiltros(false)}
+              onLimpiar={() => {
+                limpiar();
+                setVerFiltros(false);
+              }}
+              onVerResultados={() => {
                 setF(borrador);
                 setVerFiltros(false);
               }}
             >
-              <div className="v-fgrid">
-                {selectores.map((s) => (
-                  <div className="fr" key={s.k}>
-                    <label htmlFor={`fp-${s.k}`}>{s.label}</label>
-                    <SelectBuscable
-                      id={`fp-${s.k}`}
-                      valor={borrador[s.k]}
-                      opciones={s.opciones.map(([v, t]) => ({ v, t }))}
-                      onChange={(v) => setBorrador({ ...borrador, [s.k]: v })}
-                      buscar={s.opciones.length > 3}
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="v-fbtns">
-                <button
-                  type="button"
-                  className="btn-out sm"
-                  onClick={() => {
-                    limpiar();
-                    setVerFiltros(false);
-                  }}
-                >
-                  Limpiar
-                </button>
-                <button type="submit" className="btn-pri sm">
-                  Ver resultados
-                </button>
-              </div>
-            </form>
+              {selectores.map((s) => (
+                <div className="fr" key={s.k}>
+                  <label htmlFor={`fp-${s.k}`}>{s.label}</label>
+                  <SelectBuscable
+                    id={`fp-${s.k}`}
+                    valor={borrador[s.k]}
+                    opciones={s.opciones.map(([v, t]) => ({ v, t }))}
+                    onChange={(v) => setBorrador({ ...borrador, [s.k]: v })}
+                    buscar={s.opciones.length > 3}
+                  />
+                </div>
+              ))}
+            </PanelFiltros>
           ) : null}
           {chips.length ? (
             <div className="v-active">

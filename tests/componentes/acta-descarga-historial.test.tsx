@@ -62,7 +62,15 @@ const conMedios = () =>
 const pintarActa = (visita = acta(), permisos = ["visitas.ver", "clientes.ver", "sucursales.ver"]) =>
   pintar(<ActaView visita={visita} enviada={null} />, { permisos });
 
-const botonTodo = () => screen.getByRole("button", { name: /^Descargar todo/ });
+// «Descargar todo» vive dentro del menú «Descargar»; mientras trabaja dice «Descargando…».
+type Usuario = Pick<ReturnType<typeof userEvent.setup>, "click">;
+const itemTodo = () => screen.getByRole("menuitem", { name: /^(Descargar todo|Descargando)/ });
+/** Abre el menú si está cerrado y devuelve la opción «Descargar todo». */
+async function verTodo(u: Usuario = userEvent) {
+  if (!screen.queryByRole("menu")) await u.click(screen.getByRole("button", { name: "Descargar" }));
+  return itemTodo();
+}
+const elegirTodo = async (u: Usuario = userEvent) => u.click(await verTodo(u));
 
 /** Las rutas que usa la descarga; la lista de medios sale de mediosDelActa, como en el servidor. */
 function servidor(visita: ReturnType<typeof acta>, fallan: string[] = []) {
@@ -99,10 +107,10 @@ const leer = (blob: Blob) =>
 describe("acta: «Descargar todo»", () => {
   it("solo se ofrece con el acta cerrada y sin eliminar", () => {
     const { unmount } = pintarActa(acta({ estado: "PROGRAMADA" }));
-    expect(screen.queryByRole("button", { name: /Descargar todo/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Descargar todo/)).not.toBeInTheDocument();
     unmount();
     pintarActa(acta({ eliminacion: { en: "2026-10-27T10:00:00", por: "admin@ficticio.test" } }));
-    expect(screen.queryByRole("button", { name: /Descargar todo/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Descargar todo/)).not.toBeInTheDocument();
   });
 
   it("entrega un .zip con el PDF, las fotos y los adjuntos, sin nada interno", async () => {
@@ -110,7 +118,7 @@ describe("acta: «Descargar todo»", () => {
     const peticion = servidor(v);
     vi.stubGlobal("fetch", peticion);
     pintarActa(v);
-    await userEvent.click(botonTodo());
+    await elegirTodo();
 
     await waitFor(() => expect(guardados).toHaveLength(1));
     expect(guardados[0].nombre).toBe("Multimedia Comercial Uno SpA Tienda Centro.zip");
@@ -129,7 +137,7 @@ describe("acta: «Descargar todo»", () => {
     const v = acta();
     vi.stubGlobal("fetch", servidor(v));
     pintarActa(v);
-    await userEvent.click(botonTodo());
+    await elegirTodo();
     await waitFor(() => expect(guardados.map((g) => g.nombre)).toEqual(["Comercial Uno SpA - Tienda Centro.pdf"]));
   });
 
@@ -137,7 +145,7 @@ describe("acta: «Descargar todo»", () => {
     const v = conMedios();
     vi.stubGlobal("fetch", servidor(v, ["/api/visita/foto/1"]));
     pintarActa(v);
-    await userEvent.click(botonTodo());
+    await elegirTodo();
     expect(await screen.findByRole("status")).toHaveTextContent(`1 acta descargada (1 archivo sin incluir, ver ${NOMBRE_CONSTANCIA}).`);
   });
 
@@ -148,23 +156,21 @@ describe("acta: «Descargar todo»", () => {
     vi.stubGlobal("fetch", peticion);
     pintarActa(v);
     const u = userEvent.setup();
-    await u.click(botonTodo());
-    expect(botonTodo()).toBeDisabled();
-    expect(botonTodo()).toHaveTextContent("Descargando");
-    await u.click(botonTodo());
+    await elegirTodo(u);
+    expect(await verTodo(u)).toBeDisabled();
+    expect(await verTodo(u)).toHaveTextContent("Descargando");
     expect(peticion).toHaveBeenCalledTimes(1);
-    await u.click(screen.getByRole("button", { name: "Descargar" }));
     expect(screen.getByRole("menuitem", { name: /Fotos y videos/ })).toBeDisabled();
     await act(async () => soltar(new Response("", { status: 500 })));
-    await waitFor(() => expect(botonTodo()).toBeEnabled());
+    await waitFor(async () => expect(await verTodo(u)).toBeEnabled());
   });
 
   it("sin red avisa, no descarga nada y el botón vuelve a quedar disponible", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     pintarActa();
-    await userEvent.click(botonTodo());
+    await elegirTodo();
     expect(await screen.findByRole("status")).toHaveTextContent("No se pudo descargar el acta.");
-    expect(botonTodo()).toBeEnabled();
+    expect(await verTodo()).toBeEnabled();
     expect(guardados).toHaveLength(0);
   });
 });

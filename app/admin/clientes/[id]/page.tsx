@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import SinAcceso from "@/components/admin/SinAcceso";
 import ClienteFicha, { type ContactoFicha } from "@/components/admin/clientes/ClienteFicha";
 import { contactosDeCliente } from "@/lib/data/contactos";
+import { versionDeLogo } from "@/lib/data/cliente-logo";
 import { fichaDeCliente, historialDeCliente } from "@/lib/data/clientes-ficha";
 import { getCliente, listarClientes, listarMarcas, listarSucursales } from "@/lib/data/maestros";
 import { sesionCon, sesionConAlguno } from "@/lib/auth";
@@ -32,7 +33,7 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
     sesionCon("problemas.ver").then(Boolean),
   ]);
   const hoy = hoyISO();
-  const [c, todos, marcas, tiendas, contactos, ficha, historial] = await Promise.all([
+  const [c, todos, marcas, tiendas, contactos, ficha, historial, logo] = await Promise.all([
     getCliente(clienteId),
     listarClientes(),
     listarMarcas({ clienteId }),
@@ -40,6 +41,7 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
     verContactos ? contactosDeCliente(clienteId) : Promise.resolve(null),
     verVisitas ? fichaDeCliente(clienteId, hoy) : Promise.resolve(null),
     verVisitas ? historialDeCliente(clienteId, { q: "", estado: "", pagina: 1 }) : Promise.resolve(null),
+    versionDeLogo(clienteId),
   ]);
   if (!c) notFound();
 
@@ -80,6 +82,7 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
       otros={todos.map((x) => ({ id: x.id, rut: x.rut, nombreFantasia: x.nombreFantasia }))}
       hoy={hoy}
       ver={{ tiendas: verTiendas, marcas: verMarcas, problemas: verProblemas }}
+      logo={logo}
     />
   );
 }

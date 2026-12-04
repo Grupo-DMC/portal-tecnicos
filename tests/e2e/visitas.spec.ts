@@ -97,14 +97,19 @@ for (const ancho of ANCHOS) {
     await foto("visitas-filtros");
     expect(await desborde(page)).toBe(0);
     await page.getByRole("button", { name: "Aplicar" }).click();
-    await page.getByRole("button", { name: /^Filtros/ }).click();
+    // Los filtros van en la hoja lateral: «Ver resultados» la cierra.
+    const hojaFiltros = page.getByRole("dialog", { name: "Filtros" });
+    await hojaFiltros.getByRole("button", { name: "Ver resultados" }).click();
+    await expect(hojaFiltros).toBeHidden();
 
-    await page.getByRole("button", { name: "Acciones múltiples" }).click();
+    // Las casillas están siempre; la barra de acciones aparece con la primera marcada.
+    await expect(page.getByRole("button", { name: "Desmarcar todas" })).toBeHidden();
     await page.getByRole("checkbox", { name: `Marcar ${sembradas[1].folio}` }).check();
     await expect(page.getByText("1 visita marcada")).toBeVisible();
     await foto("visitas-lote");
     expect(await desborde(page)).toBe(0);
-    await page.getByRole("button", { name: "Salir de acciones múltiples" }).click();
+    await page.getByRole("button", { name: "Desmarcar todas" }).click();
+    await expect(page.getByText("1 visita marcada")).toBeHidden();
 
     // Los dos paneles de programar miden lo mismo.
     // «Nueva visita» es la hoja .sheet de la demo; «Visitas masivas» sigue en .sd-sheet.
@@ -160,7 +165,7 @@ test("el acta se descarga completa y lleva al historial del cliente y del local"
   await entrarComo(page, "admin");
   await page.goto(`/admin/visitas/${folio}`);
 
-  const [descarga] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Descargar todo" }).click()]);
+  const [descarga] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Descargar", exact: true }).click().then(() => page.getByRole("menuitem", { name: /^Descargar todo/ }).click())]);
   expect(descarga.suggestedFilename()).toMatch(/\.zip$/);
   const dentro = Object.keys(unzipSync(readFileSync(await descarga.path())));
   expect(dentro.filter((n) => n.endsWith(".pdf"))).toHaveLength(1);

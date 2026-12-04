@@ -66,6 +66,9 @@ import { AdjuntosVista } from "@/components/ui/AdjuntosTrabajo";
 import Desplegable from "@/components/ui/Desplegable";
 import CambiarProblema from "@/components/admin/problemas/CambiarProblema";
 
+/** El envío del acta por correo está en pausa: el botón no se muestra hasta volver a ponerlo en true. */
+const MOSTRAR_ENVIO_CORREO = false;
+
 const AVISO_ESTADO: Record<string, string> = {
   PROGRAMADA: "Esta visita todavía no se ejecuta: cuando el técnico la cierre vas a ver aquí problemas, fotos y firma.",
   EN_CURSO: "El técnico está en terreno: lo que ves puede cambiar hasta que cierre el acta.",
@@ -408,6 +411,19 @@ export default function ActaView({
                 texto="Descargar"
                 icono={ICONO_DESCARGA}
                 acciones={[
+                  // «Descargar todo» va primero, dentro del mismo menú: sin botón aparte.
+                  ...(cerrada && !eliminada
+                    ? [
+                        {
+                          clave: "todo",
+                          texto: bajando === "todo" ? "Descargando…" : "Descargar todo",
+                          detalle: "El acta en PDF con sus fotos, videos y adjuntos, sin lo interno",
+                          icono: ICONO_DESCARGA,
+                          disabled: bajando !== null,
+                          onSelect: () => void bajarActaCompleta(),
+                        },
+                      ]
+                    : []),
                   // El PDF es el acta que va al cliente: sin comentario interno.
                   ...(cerrada && !eliminada
                     ? [
@@ -440,18 +456,6 @@ export default function ActaView({
                     : []),
                 ]}
               />
-              {cerrada && !eliminada ? (
-                <button
-                  type="button"
-                  className="btn-out"
-                  disabled={bajando !== null}
-                  title="El acta en PDF con sus fotos, videos y adjuntos, sin lo interno"
-                  onClick={() => void bajarActaCompleta()}
-                >
-                  <Icono nombre="descargar" />
-                  <Espera activo={bajando === "todo"} accion="Descargando">Descargar todo</Espera>
-                </button>
-              ) : null}
               {editableActa ? (
                 <MenuAcciones
                   texto="Editar"
@@ -486,7 +490,8 @@ export default function ActaView({
                   Liberar
                 </button>
               ) : null}
-              {cerrada && correo && permite("visitas.enviar") ? (
+              {/* «Enviar por correo» queda oculto por ahora: se vuelve a mostrar poniendo MOSTRAR_ENVIO_CORREO en true. */}
+              {MOSTRAR_ENVIO_CORREO && cerrada && correo && permite("visitas.enviar") ? (
                 <button type="button" className="btn-pri" onClick={() => setDialogo("correo")}>
                   <Icono nombre="correo" />
                   Enviar por correo

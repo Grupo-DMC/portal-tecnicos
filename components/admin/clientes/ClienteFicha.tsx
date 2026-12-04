@@ -18,7 +18,8 @@ import type { Cliente, EstadoVisita, Marca } from "@/lib/types";
 import ClienteHoja, { type ClienteRut } from "./ClienteHoja";
 import ContactoModal from "./ContactoModal";
 import MarcaModal from "./MarcaModal";
-import { CD_EST, IC, MESES, ORDEN_EST, Paginador, diasEntre, fmt, haceDias, mono, pct, sinCliente } from "./comun";
+import { CD_EST, IC, MESES, ORDEN_EST, Paginador, diasEntre, fmt, haceDias, pct, sinCliente } from "./comun";
+import LogoCliente from "./LogoCliente";
 
 const POR_PAGINA = 15;
 
@@ -45,6 +46,7 @@ export default function ClienteFicha({
   otros,
   hoy,
   ver,
+  logo = null,
 }: {
   cliente: Cliente;
   ficha: FichaCliente | null;
@@ -56,6 +58,8 @@ export default function ClienteFicha({
   otros: ClienteRut[];
   hoy: string;
   ver: { tiendas: boolean; marcas: boolean; problemas: boolean };
+  /** Marca de tiempo del logo del cliente (lib/data/cliente-logo.ts), o null si no tiene. */
+  logo?: string | null;
 }) {
   const router = useRouter();
   const ref = useReferencias();
@@ -123,9 +127,7 @@ export default function ClienteFicha({
               {IC.back}Clientes
             </Link>
             <div className="cd-bar">
-              <span className="cl-mono lg" aria-hidden="true">
-                {mono(c.nombreFantasia)}
-              </span>
+              <LogoCliente clienteId={c.id} nombre={c.nombreFantasia} version={logo} tamano="lg" />
               <div className="cd-t">
                 <div className="vd-title">
                   <h1 id="cdTitle">{c.nombreFantasia}</h1>

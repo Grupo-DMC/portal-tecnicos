@@ -30,9 +30,7 @@ import {
   type OpcionesFiltroVisitas,
   type PaginaVisitas,
 } from "@/lib/ui/filtros-visitas";
-import { nombreArchivoActa, nombreZipActas } from "@/lib/ui/nombre-acta";
-import { armarZip } from "@/lib/ui/zip";
-import { NOMBRE_CONSTANCIA, armarArchivosZip, reunirActas } from "@/lib/ui/zip-actas";
+import { descargarActasCompletas, textoDescargaActas } from "@/lib/ui/descargar-actas";
 import { puede, useReferencias } from "@/lib/ui/referencias";
 import type { Visita, EstadoVisita } from "@/lib/types";
 
@@ -170,29 +168,10 @@ export default function VisitasTable({
     }
     setDescargando(true);
     try {
-      const { actas, fallidas, incidencias } = await reunirActas(cerradasMarcadas);
-      if (actas.length === 0) {
-        aviso("No se pudo descargar ninguna acta.");
-        return;
-      }
-      // Una sola acta sin fotos ni videos baja como PDF suelto; el resto, en un .zip con una carpeta por local.
-      const unica = actas.length === 1 && actas[0].medios.length === 0 && incidencias.length === 0;
-      const blob = unica
-        ? new Blob([actas[0].pdf as BlobPart], { type: "application/pdf" })
-        : armarZip(armarArchivosZip(actas, incidencias));
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = unica ? nombreArchivoActa(actas[0].visita) : nombreZipActas(actas.map((x) => x.visita));
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      const omitidas = seleccionadas.length - cerradasMarcadas.length;
-      const notas = [
-        omitidas ? `${omitidas} sin acta cerrada` : "",
-        fallidas.length ? `no se pudo: ${fallidas.join(", ")}` : "",
-        incidencias.length ? `${incidencias.length} archivo${incidencias.length === 1 ? "" : "s"} sin incluir, ver ${NOMBRE_CONSTANCIA}` : "",
-      ].filter(Boolean);
-      aviso(`${actas.length} ${unica ? "acta descargada" : "actas descargadas"}${notas.length ? ` (${notas.join("; ")})` : ""}.`);
+      const r = await descargarActasCompletas(cerradasMarcadas);
+      aviso(r.bajadas ? textoDescargaActas(r, seleccionadas.length - cerradasMarcadas.length) : "No se pudo descargar ninguna acta.");
+    } catch {
+      aviso("No se pudo armar la descarga. Inténtalo otra vez.");
     } finally {
       setDescargando(false);
     }

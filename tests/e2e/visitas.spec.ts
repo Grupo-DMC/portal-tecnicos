@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { unzipSync } from "fflate";
 import sql from "mssql";
 import { entrarComo } from "./ayuda";
 import { BASE_E2E, CUENTAS, configBd } from "./base";
@@ -140,3 +142,39 @@ for (const ancho of ANCHOS) {
     expect(avisos).toEqual([]);
   });
 }
+
+/** Un PNG de 1×1, para que el PDF y el .zip tengan una foto de verdad. */
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWx0cQAAAABJRU5ErkJggg==", "base64");
+
+test("el acta se descarga completa y lleva al historial del cliente y del local", async ({ page }) => {
+  const { id, folio } = sembradas[0];
+  const { cliente_id, sucursal_id } = await conBase(async (pool) => {
+    const r = await pool.request().input("id", sql.BigInt, id).input("foto", sql.VarBinary(sql.MAX), PIXEL).query<{ cliente_id: string; sucursal_id: string }>(`
+      INSERT INTO ${T.visita_foto} (visita_id, etiqueta, archivo_url, contenido, mime, bytes, orden, interno)
+      VALUES (@id, N'Antes', '', @foto, 'image/png', DATALENGTH(@foto), 1, 0),
+             (@id, N'Interna', '', @foto, 'image/png', DATALENGTH(@foto), 2, 1);
+      UPDATE ${T.visita_foto} SET archivo_url = CONCAT('/api/visita/foto/', CAST(id AS varchar(20))) WHERE visita_id = @id;
+      SELECT cliente_id, sucursal_id FROM ${T.visita} WHERE id = @id;`);
+    return r.recordset[0];
+  });
+  await entrarComo(page, "admin");
+  await page.goto(`/admin/visitas/${folio}`);
+
+  const [descarga] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Descargar todo" }).click()]);
+  expect(descarga.suggestedFilename()).toMatch(/\.zip$/);
+  const dentro = Object.keys(unzipSync(readFileSync(await descarga.path())));
+  expect(dentro.filter((n) => n.endsWith(".pdf"))).toHaveLength(1);
+  // La interna no va: de las dos fotos, solo una.
+  expect(dentro.filter((n) => /Foto \d+\.jpg$/.test(n))).toHaveLength(1);
+  expect(dentro).toHaveLength(2);
+
+  for (const [enlace, ficha] of [
+    ["Ver historial del cliente", `/admin/clientes/${cliente_id}`],
+    ["Ver historial del local", `/admin/sucursales/${sucursal_id}`],
+  ]) {
+    await page.goto(`/admin/visitas/${folio}`);
+    await page.getByRole("link", { name: enlace }).click();
+    await expect(page).toHaveURL(new RegExp(`${ficha}#historial$`));
+    await expect(page.getByRole("heading", { name: "Historial de visitas" })).toBeInViewport();
+  }
+});

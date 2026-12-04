@@ -65,8 +65,11 @@ export interface CambiosVisita {
   /** null = pasa a ir solo. */
   tecnicoAyudanteId?: number | null;
   fecha?: string;
-  /** Margen de días: el último día para hacerla. Debe ser posterior a la fecha que quede. */
-  fechaHasta?: string;
+  /**
+   * Margen de días: el último día para hacerla. Debe ser posterior a la fecha
+   * que quede. null = un solo día: suelta el margen que tuviera.
+   */
+  fechaHasta?: string | null;
   hora?: string;
   motivosCodigos?: string[];
   trabajoSolicitado?: string;

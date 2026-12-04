@@ -51,7 +51,19 @@ export async function modificarVisita(
   const acceso = cambios.indicacionesAcceso?.trim() || v.indicacionesAcceso;
 
   const cambiaFecha = fecha !== v.fechaProgramada;
-  const cambiaMargen = Boolean(cambios.fechaHasta) && cambios.fechaHasta !== v.fechaHasta;
+  // Una reagendada, pendiente o cancelada con fecha nueva se reprograma: queda
+  // el registro del cambio de fecha y vuelve a Programada.
+  const reprograma = cambiaFecha && VUELVE_A_PROGRAMADA.includes(v.estado);
+  // El margen se pide con un día (el último) o con null (un solo día); sin él, no se pidió nada.
+  const pideMargen = cambios.fechaHasta !== undefined && cambios.fechaHasta !== "";
+  // Sin pedirlo, reprogramar deja un día fijo; si no, el margen sigue mientras
+  // termine después de la fecha nueva.
+  const fechaHasta = pideMargen
+    ? cambios.fechaHasta || null
+    : !reprograma && v.fechaHasta && v.fechaHasta > fecha
+      ? v.fechaHasta
+      : null;
+  const cambiaMargen = pideMargen && fechaHasta !== v.fechaHasta;
   const mueve = cambiaFecha || cambiaMargen || hora !== v.horaProgramada || tecnicoId !== v.tecnicoId || ayudanteId !== v.tecnicoAyudanteId;
   const cambiaDetalle =
     motivosAhora.join("|") !== motivosAntes.join("|") ||
@@ -68,13 +80,11 @@ export async function modificarVisita(
     return { error: "En instalación la hora es obligatoria." };
   }
 
-  // Una reagendada, pendiente o cancelada con fecha nueva se reprograma: queda
-  // el registro del cambio de fecha y vuelve a Programada.
-  const reprograma = cambiaFecha && VUELVE_A_PROGRAMADA.includes(v.estado);
-  const soloReprograma = reprograma && !cambiaDetalle && !cambiaMargen && ayudanteId === v.tecnicoAyudanteId;
+  // Reprogramar ya guarda el día y el período: con eso solo no hace falta corregir la visita.
+  const soloReprograma = reprograma && !cambiaDetalle && ayudanteId === v.tecnicoAyudanteId;
   if (soloReprograma) {
     try {
-      if (!(await reprogramarVisita({ folio, tecnicoId, fecha, hora, usuarioId }))) {
+      if (!(await reprogramarVisita({ folio, tecnicoId, fecha, fechaHasta, hora, usuarioId }))) {
         return { error: "No encontramos esa visita." };
       }
     } catch (err) {
@@ -92,13 +102,7 @@ export async function modificarVisita(
     motivoCodigo: motivosAhora[0],
     motivosCodigos: motivosAhora,
     fechaProgramada: fecha,
-    // Reprogramar deja un día fijo; si no, el margen sigue mientras termine
-    // después de la fecha nueva.
-    fechaHasta: cambios.fechaHasta
-      ? cambios.fechaHasta
-      : !reprograma && v.fechaHasta && v.fechaHasta > fecha
-        ? v.fechaHasta
-        : null,
+    fechaHasta,
     horaProgramada: hora,
     trabajoSolicitado: trabajo,
     indicacionesAcceso: acceso,
@@ -120,7 +124,7 @@ export async function modificarVisita(
   // ninguno. Lanzar es lo que deshace el primero si el segundo no se pudo.
   try {
     await enTransaccion(async (ej) => {
-      if (!(await reprogramarVisita({ folio, tecnicoId, fecha, hora, usuarioId }, ej))) throw new NoEncontrada();
+      if (!(await reprogramarVisita({ folio, tecnicoId, fecha, fechaHasta, hora, usuarioId }, ej))) throw new NoEncontrada();
       if (!(await editarVisita(folio, datos, usuarioId, ej))) throw new NoEncontrada();
     });
   } catch (err) {

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Dialogo, { escribirChecks, leerChecks, type CampoDef, type FormValores } from "@/components/admin/Dialogo";
 import SelectBuscable from "@/components/ui/SelectBuscable";
 import SelectConAlta from "@/components/ui/SelectConAlta";
-import { camposFecha, errorMargen, fechaHastaDe, opciones } from "@/components/admin/VisitaDialogos";
+import { AYUDA_FECHA, campoFecha, fechaHastaDe, opciones } from "@/components/admin/VisitaDialogos";
 import { useReferencias } from "@/lib/ui/referencias";
 import { crearVisitasMasivasAction } from "@/app/actions/admin";
 import { fmtRut, mensajeRut, mensajeTel, normalizarTel } from "@/lib/ui/formato";
@@ -74,7 +74,6 @@ export default function VisitasMasivasDialogo({
     ayudanteId: "",
     motivoCodigo: escribirChecks([opc.motivos[0]?.v ?? ""]),
     fecha: inicial?.fecha ?? hoyISO(),
-    margen: inicial?.margen ?? false,
     fechaHasta: inicial?.fechaHasta ?? "",
     trabajo: inicial?.trabajo ?? "",
     acceso: inicial?.acceso ?? "",
@@ -133,14 +132,14 @@ export default function VisitasMasivasDialogo({
       tipo: "checks",
       opciones: opc.motivos,
     },
-    // Sin margen la fecha ocupa la fila entera; con margen, «desde» y «hasta» la comparten.
-    ...camposFecha(
-      form,
-      esInstalacion
-        ? "En instalación la hora es obligatoria: ponla en cada local."
-        : undefined,
-      hoyISO()
-    ).map((c, i): CampoDef => ({ ...(form.margen === true ? c : { ...c, span: 2 }), grupo: i === 0 ? "Cuándo" : undefined })),
+    {
+      ...campoFecha({
+        minimo: hoyISO(),
+        ayuda: esInstalacion ? `${AYUDA_FECHA} En instalación la hora es obligatoria: ponla en cada local.` : undefined,
+      }),
+      grupo: "Cuándo",
+      span: 2,
+    },
     {
       k: "trabajo",
       grupo: "Qué hay que hacer",
@@ -198,8 +197,7 @@ export default function VisitasMasivasDialogo({
   async function guardar() {
     if (motivosMarcados.length === 0) return onHecho("Marca al menos un motivo de la visita.", 0);
     if (locales.length === 0) return onHecho("Agrega al menos un local a la ruta.", 0);
-    const malMargen = errorMargen(form);
-    if (malMargen) return onHecho(malMargen, 0);
+    if (!form.fecha) return onHecho("Elige la fecha programada.", 0);
     for (const l of locales) {
       const errorRut = mensajeRut(l.respRut);
       if (errorRut) return onHecho(`${nombreLocal(l)}: ${errorRut}`, 0);

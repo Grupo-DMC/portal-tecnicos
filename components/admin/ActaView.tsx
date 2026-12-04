@@ -32,6 +32,8 @@ import { autorDeVisita } from "@/lib/ui/formato";
 import { nombreProblema, nombreTrabajo, puede, useReferencias } from "@/lib/ui/referencias";
 import { reloj } from "@/lib/ui/video";
 import { archivosMultimedia, descargarZip } from "@/lib/ui/descarga";
+import { descargarActasCompletas, textoDescargaActas } from "@/lib/ui/descargar-actas";
+import { urlHistorialCliente, urlHistorialSucursal } from "@/lib/ui/historial";
 import { SECCION_EDICION, quienModifico, resumenEdicion } from "@/lib/ui/edicion";
 import { esInformePapel } from "@/lib/ui/papel";
 import { nombreArchivoActa, nombreZipMultimedia } from "@/lib/ui/nombre-acta";
@@ -129,7 +131,7 @@ export default function ActaView({
   >(null);
   const [agendarProblema, setAgendarProblema] = useState<OrigenProblema | null>(null);
   const visor = useVisorFotos();
-  const [bajando, setBajando] = useState<"fotos" | "videos" | "multimedia" | null>(null);
+  const [bajando, setBajando] = useState<"fotos" | "videos" | "multimedia" | "todo" | null>(null);
 
   const ejec = visita.ejecucion;
   const ejecutada = visita.estado !== "PROGRAMADA";
@@ -193,6 +195,18 @@ export default function ActaView({
     const n = await descargarZip(archivos, nombreZipMultimedia(visita));
     setBajando(null);
     aviso(n === archivos.length ? `Se descargaron ${n} archivos` : `Se descargaron ${n} de ${archivos.length} archivos`);
+  }
+  /** El PDF del acta junto con las fotos, videos y adjuntos; nunca lo interno. */
+  async function bajarActaCompleta() {
+    setBajando("todo");
+    try {
+      const r = await descargarActasCompletas([visita]);
+      aviso(r.bajadas ? textoDescargaActas(r) : "No se pudo descargar el acta. Inténtalo otra vez.");
+    } catch {
+      aviso("No se pudo armar la descarga. Inténtalo otra vez.");
+    } finally {
+      setBajando(null);
+    }
   }
   const nombreMotivo = (codigo: string | null) =>
     codigo ? ref.motivos.find((m) => m.codigo === codigo)?.nombre ?? codigo : null;
@@ -426,6 +440,18 @@ export default function ActaView({
                     : []),
                 ]}
               />
+              {cerrada && !eliminada ? (
+                <button
+                  type="button"
+                  className="btn-out"
+                  disabled={bajando !== null}
+                  title="El acta en PDF con sus fotos, videos y adjuntos, sin lo interno"
+                  onClick={() => void bajarActaCompleta()}
+                >
+                  <Icono nombre="descargar" />
+                  <Espera activo={bajando === "todo"} accion="Descargando">Descargar todo</Espera>
+                </button>
+              ) : null}
               {editableActa ? (
                 <MenuAcciones
                   texto="Editar"
@@ -737,10 +763,16 @@ export default function ActaView({
                 <Dato k="Cliente">
                   {visita.cliente?.nombreFantasia ?? "—"}
                   {visita.marca && visita.marca.nombre !== visita.cliente?.nombreFantasia ? <small>{visita.marca.nombre}</small> : null}
+                  <Link className="enlace vd-historial" href={urlHistorialCliente(ref, visita.clienteId)}>
+                    Ver historial del cliente
+                  </Link>
                 </Dato>
                 <Dato k="Sucursal">
                   {visita.sucursal?.nombre ?? "—"}
                   <small>{direccion}</small>
+                  <Link className="enlace vd-historial" href={urlHistorialSucursal(ref, visita.clienteId, visita.sucursalId)}>
+                    Ver historial del local
+                  </Link>
                 </Dato>
                 <Dato k="Técnico">
                   {visita.tecnico?.nombreCompleto ?? "—"}

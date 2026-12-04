@@ -201,6 +201,7 @@ describe("editar, reprogramar, cancelar, liberar y eliminar", () => {
   it("editarVisitaAction aplica las mismas reglas que crear", async () => {
     expect((await admin.editarVisitaAction("V-1", datos({ fechaHasta: "2026-11-01" }) as never)).error).toMatch(/«hasta»/);
     expect((await admin.editarVisitaAction("V-1", datos({ tecnicoAyudanteId: 3 }) as never)).error).toMatch(/ayudante/);
+    expect((await admin.editarVisitaAction("V-1", datos({ fechaProgramada: "" }) as never)).error).toBe("Elige la fecha programada.");
     expect(editarVisita).not.toHaveBeenCalled();
   });
 
@@ -211,6 +212,17 @@ describe("editar, reprogramar, cancelar, liberar y eliminar", () => {
       vi.mocked(reprogramarVisita).mockResolvedValue(true as never);
       expect(await admin.reprogramarVisitaAction(pedido())).toEqual({ ok: true, folio: "V-1" });
       expect(reprogramarVisita).toHaveBeenCalledWith(expect.objectContaining({ folio: "V-1", tecnicoId: 4, fecha: "2026-11-09", hora: "10:00", exigirAviso: true, usuarioId: 1 }));
+    });
+
+    it("acepta un período, que debe terminar después; sin él queda un solo día", async () => {
+      vi.mocked(reprogramarVisita).mockResolvedValue(true as never);
+      expect((await admin.reprogramarVisitaAction(pedido({ fechaHasta: "2026-11-13" }))).ok).toBe(true);
+      expect(reprogramarVisita).toHaveBeenLastCalledWith(expect.objectContaining({ fecha: "2026-11-09", fechaHasta: "2026-11-13" }));
+      expect((await admin.reprogramarVisitaAction(pedido())).ok).toBe(true);
+      expect(reprogramarVisita).toHaveBeenLastCalledWith(expect.objectContaining({ fechaHasta: null }));
+      vi.mocked(reprogramarVisita).mockClear();
+      expect((await admin.reprogramarVisitaAction(pedido({ fechaHasta: "2026-11-09" }))).error).toMatch(/posterior/);
+      expect(reprogramarVisita).not.toHaveBeenCalled();
     });
 
     it("datos incompletos: pide el técnico y la fecha", async () => {
@@ -333,6 +345,14 @@ describe("acciones para múltiples visitas", () => {
       expect(modificarVisita).toHaveBeenCalledWith("V-1", { fecha: "2026-11-03", fechaHasta: "2026-11-10" }, expect.anything(), expect.anything());
       const mal = await admin.modificarVisitasAction([{ folio: "V-1", cambios: { fecha: "2026-11-03", fechaHasta: "2026-11-03" } }]);
       expect(mal.error).toMatch(/posterior/);
+    });
+
+    it("un solo día viaja como «hasta» null; vacío no es un cambio", async () => {
+      vi.mocked(modificarVisita).mockResolvedValue(null as never);
+      expect((await admin.modificarVisitasAction([{ folio: "V-1", cambios: { fecha: "2026-11-03", fechaHasta: null } }])).ok).toBe(true);
+      expect(modificarVisita).toHaveBeenLastCalledWith("V-1", { fecha: "2026-11-03", fechaHasta: null }, expect.anything(), expect.anything());
+      expect((await admin.modificarVisitasAction([{ folio: "V-1", cambios: { hora: "09:30", fechaHasta: "" } }])).ok).toBe(true);
+      expect(modificarVisita).toHaveBeenLastCalledWith("V-1", { hora: "09:30" }, expect.anything(), expect.anything());
     });
 
     it("rechaza una tanda vacía, repetida, o con una visita sin cambios", async () => {

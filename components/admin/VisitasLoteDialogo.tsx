@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import Tag from "@/components/Tag";
 import Dialogo, { CasillasMultiples, leerChecks, type CampoDef, type FormValores } from "@/components/admin/Dialogo";
 import SelectBuscable from "@/components/ui/SelectBuscable";
-import { camposFecha, opciones } from "@/components/admin/VisitaDialogos";
+import { AYUDA_FECHA, campoFecha, opciones } from "@/components/admin/VisitaDialogos";
 import {
   cancelarVisitasAdminAction,
   eliminarVisitasAction,
@@ -27,7 +27,7 @@ interface Propio {
   tecnicoId: string;
   ayudanteId: string;
   fecha: string;
-  /** Margen de días: el último día. Vacío = usa el de arriba, si hay. */
+  /** El último día, si `fecha` abre un período. Va siempre junto con `fecha`. */
   fechaHasta: string;
   hora: string;
   motivoCodigo: string;
@@ -99,7 +99,6 @@ export default function VisitasLoteDialogo({
     tecnicoId: "",
     ayudanteId: "",
     fecha: "",
-    margen: false,
     fechaHasta: "",
     hora: "",
     motivoCodigo: "",
@@ -135,11 +134,11 @@ export default function VisitasLoteDialogo({
             buscable: true,
             opciones: [{ v: "", t: "No cambiar" }, ...opcAyudante(String(form.tecnicoId))],
           },
-          ...camposFecha(form, "Vacía = cada visita conserva la suya.", hoyISO()).map((c) => ({
-            ...c,
-            label: c.k === "fecha" ? (form.margen === true ? "Desde · para todas" : "Nueva fecha · para todas") : "Hasta · para todas",
-            ...(c.k === "fechaHasta" ? { ayuda: undefined } : null),
-          })),
+          {
+            ...campoFecha({ minimo: hoyISO(), ayuda: `${AYUDA_FECHA} Vacía = cada visita conserva la suya.` }),
+            label: "Nueva fecha · para todas",
+            ph: "Sin cambio de fecha",
+          },
           { k: "hora", label: "Nueva hora · para todas", tipo: "time", ayuda: "Vacía = cada visita conserva la suya." },
           {
             k: "motivoCodigo",
@@ -205,8 +204,8 @@ export default function VisitasLoteDialogo({
     const cambios: CambiosVisita = {};
     const tecnico = p.tecnicoId || String(form.tecnicoId);
     const ayudante = p.ayudanteId || String(form.ayudanteId);
-    const fecha = p.fecha || String(form.fecha);
-    const hasta = p.fechaHasta || (form.margen === true ? String(form.fechaHasta) : "");
+    // El día y el fin del período van juntos: la fecha propia no hereda el período de arriba.
+    const [fecha, hasta] = p.fecha ? [p.fecha, p.fechaHasta] : [String(form.fecha), String(form.fechaHasta)];
     const hora = p.hora || String(form.hora);
     const motivos = leerChecks(p.motivoCodigo).length ? leerChecks(p.motivoCodigo) : leerChecks(form.motivoCodigo);
     const trabajo = p.trabajo.trim() || String(form.trabajo).trim();
@@ -217,15 +216,15 @@ export default function VisitasLoteDialogo({
       if (ayudante !== VA_SOLO && ayudante === tecnico) return "el ayudante no puede ser el mismo técnico asignado.";
       cambios.tecnicoAyudanteId = ayudante === VA_SOLO ? null : Number(ayudante);
     }
-    if (fecha) cambios.fecha = fecha;
-    if (hasta) cambios.fechaHasta = hasta;
+    if (fecha) {
+      cambios.fecha = fecha;
+      // null = un solo día: suelta el período que la visita tuviera.
+      cambios.fechaHasta = hasta || null;
+    }
     if (hora) cambios.hora = hora;
     if (motivos.length) cambios.motivosCodigos = motivos;
     if (trabajo) cambios.trabajoSolicitado = trabajo;
     if (acceso) cambios.indicacionesAcceso = acceso;
-    if (form.margen === true && !String(form.fechaHasta) && !p.fechaHasta) {
-      return "marcaste margen de días: falta la fecha «hasta».";
-    }
     return Object.keys(cambios).length ? cambios : "no tiene ningún cambio. Ponle uno, arriba o dentro de ella, o quítala de la lista.";
   }
 
@@ -312,7 +311,7 @@ export default function VisitasLoteDialogo({
       cta={accion === "modificar" ? `Aplicar a ${nVisitas(n)}` : accion === "cancelar" ? `Cerrar ${nVisitas(n)}` : titulo}
       nota={
         accion === "modificar"
-          ? "Lo que dejes vacío no cambia. Lo que pongas dentro de una visita reemplaza a lo de arriba solo en esa. Una visita reagendada, pendiente o cancelada a la que le pongas fecha nueva vuelve a quedar Programada. A las completadas, en curso o cerradas por admin no se les cambia la fecha, la hora ni el técnico."
+          ? "Lo que dejes vacío no cambia. Si eliges un solo día, la visita queda en ese día, sin período. Lo que pongas dentro de una visita reemplaza a lo de arriba solo en esa. Una visita reagendada, pendiente o cancelada a la que le pongas fecha nueva vuelve a quedar Programada. A las completadas, en curso o cerradas por admin no se les cambia la fecha, la hora ni el técnico."
           : accion === "cancelar"
             ? "Solo se cierran las que están programadas o en curso: quedan «Cancelada por admin», dejan de aparecerle al técnico y no se puede volver atrás desde el panel. Las demás se quedan en la lista con su explicación."
             : "No se borran de la base: quedan inactivas y registradas en la auditoría de eliminaciones, con tu usuario y la fecha. Pero desaparecen del panel, del celular del técnico, de los problemas y de los gráficos, y no hay forma de deshacerlo desde acá."
@@ -433,8 +432,19 @@ export default function VisitasLoteDialogo({
                     ariaLabel={`Técnico ayudante de ${v.folio}`}
                   />
                 </div>
-                <CampoFila folio={v.folio} k="fecha" valor={p.fecha} label="Nueva fecha · solo esta" tipo="date" onCambiar={cambiar} />
-                <CampoFila folio={v.folio} k="fechaHasta" valor={p.fechaHasta} label="Hasta (margen de días) · solo esta" tipo="date" onCambiar={cambiar} />
+                <div className="field min-w-0">
+                  <label htmlFor={`vl-${v.folio}-fecha`}>Nueva fecha · solo esta</label>
+                  <DatePicker
+                    modo="dias"
+                    id={`vl-${v.folio}-fecha`}
+                    desde={isoADmy(p.fecha)}
+                    hasta={isoADmy(p.fechaHasta)}
+                    placeholder="Igual que todas"
+                    minimo={isoADmy(hoyISO())}
+                    onChange={(d, h) => cambiar(v.folio, { fecha: dmyAIso(d), fechaHasta: dmyAIso(h) })}
+                  />
+                  <div className="text-cap leading-[1.4] opacity-66 mt-1.5">{AYUDA_FECHA}</div>
+                </div>
                 <CampoFila folio={v.folio} k="hora" valor={p.hora} label="Nueva hora · solo esta" tipo="time" onCambiar={cambiar} />
                 <div className="field min-w-0 sm:col-span-2">
                   <label>Motivo de la visita · solo esta</label>
@@ -487,7 +497,7 @@ function CampoFila({
   valor: string;
   label: string;
   ph?: string;
-  tipo: "date" | "time" | "area";
+  tipo: "time" | "area";
   onCambiar: (folio: string, cambios: Partial<Propio>) => void;
 }) {
   const id = `vl-${folio}-${k}`;
@@ -504,8 +514,6 @@ function CampoFila({
           autoComplete="off"
           className="input min-h-[64px] px-3.5 py-3 resize-y leading-[1.5]"
         />
-      ) : tipo === "date" ? (
-        <DatePicker modo="single" id={id} valor={isoADmy(valor)} minimo={isoADmy(hoyISO())} onChange={(v) => onCambiar(folio, { [k]: dmyAIso(v) })} />
       ) : (
         <input
           id={id}

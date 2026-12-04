@@ -683,6 +683,8 @@ export async function reprogramarVisita(
     folio: string;
     tecnicoId: number;
     fecha: string;
+    /** El último día, si se reprograma para un período. Sin él, queda un solo día. */
+    fechaHasta?: string | null;
     hora: string | null;
     usuarioId: number | null;
     /** Como en crearVisita: sin respuesta al aviso no se reprograma (lanza ErrorDeAviso). */
@@ -692,8 +694,8 @@ export async function reprogramarVisita(
   // Dentro de una transacción ajena (ver modificarVisita) todo se lee y escribe por ella.
   ejAjeno?: Ejecutor
 ): Promise<boolean> {
-  // Reprogramar deja un día fijo: el margen que tuviera se suelta. La visita se
-  // lee dentro de la transacción y con la fila bloqueada: si el técnico la
+  // El margen anterior no se arrastra: queda el que venga con la fecha nueva (o
+  // un solo día). La visita se lee dentro de la transacción y con la fila bloqueada: si el técnico la
   // cerró un instante antes, el estado que se ve es el nuevo y no se revierte.
   return conTransaccion(ejAjeno, async (ej) => {
     const [visita] = await ej.consulta<{
@@ -734,13 +736,14 @@ export async function reprogramarVisita(
     await ej.ejecutar(
       // Si el nuevo asignado era el ayudante, pasa a ir solo: no puede ser las dos cosas.
       `UPDATE ${T.visita}
-          SET tecnico_id = @tecnico, fecha_programada = @fecha, hora_programada = @hora, fecha_hasta = NULL,
+          SET tecnico_id = @tecnico, fecha_programada = @fecha, hora_programada = @hora, fecha_hasta = @hasta,
               tecnico_ayudante_id = CASE WHEN tecnico_ayudante_id = @tecnico THEN NULL
                                          ELSE tecnico_ayudante_id END
         WHERE id = @id`,
       [
         ["tecnico", sql.BigInt, input.tecnicoId],
         ["fecha", sql.Date, input.fecha],
+        ["hasta", sql.Date, input.fechaHasta || null],
         ["hora", sql.VarChar(8), input.hora || null],
         ["id", sql.BigInt, id],
       ]

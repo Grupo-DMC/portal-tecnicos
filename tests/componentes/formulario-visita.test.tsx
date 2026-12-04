@@ -29,8 +29,8 @@ vi.mock("@/app/actions/maestros", () => ({
 }));
 
 import { textoPeriodo } from "@/components/ui/DatePicker";
-import VisitaDialogo, { camposFecha, errorMargen, fechaHastaDe } from "@/components/admin/VisitaDialogos";
-import { hoyISO } from "@/lib/ui/fecha";
+import VisitaDialogo, { campoFecha, fechaHastaDe, ReprogramarDialogo } from "@/components/admin/VisitaDialogos";
+import { hoyISO, sumarDias } from "@/lib/ui/fecha";
 import { pintar, visitaFalsa } from "../helpers/componentes";
 
 const REF = {
@@ -79,6 +79,19 @@ const dlg = () => within(screen.getByRole("dialog"));
 
 /** Espera a que termine la lectura de problemas de la sucursal (si no, no deja guardar). */
 const listoParaGuardar = () => waitFor(() => expect(acciones.problemasSinResolverAction).toHaveBeenCalled());
+
+/** Abre el calendario del campo `rotulo`, pulsa esos días (AAAA-MM-DD) y aplica. */
+async function elegirFecha(u: ReturnType<typeof userEvent.setup>, rotulo: string, ...dias: string[]) {
+  await u.click(screen.getByLabelText(rotulo));
+  const cal = screen.getByRole("dialog", { name: "Elegir fecha" });
+  for (const iso of dias) {
+    for (let i = 0; i < 3 && !cal.querySelector(`[data-dia="${iso}"]`); i++) {
+      await u.click(within(cal).getByRole("button", { name: "Ver mes siguiente" }));
+    }
+    await u.click(cal.querySelector<HTMLElement>(`[data-dia="${iso}"]`)!);
+  }
+  await u.click(within(cal).getByRole("button", { name: "Aplicar" }));
+}
 
 async function llenarMinimo(u: ReturnType<typeof userEvent.setup>) {
   await u.type(dlg().getByLabelText("Qué se necesita hacer"), "Revisar las antenas del acceso");
@@ -184,13 +197,39 @@ describe("Nueva visita (panel)", () => {
     expect(acciones.crearVisitaAction).not.toHaveBeenCalled();
   });
 
-  it("el margen de días exige la fecha «hasta» y que sea posterior", async () => {
+  it("un solo calendario: sin casilla de margen ni segundo campo, y dos días arman el período", async () => {
+    const { u } = abrir();
+    expect(dlg().queryByRole("checkbox", { name: "Margen de días" })).toBeNull();
+    expect(dlg().queryByLabelText("Hasta")).toBeNull();
+    expect(dlg().getByText("Un día, o dos para un período.")).toBeInTheDocument();
+    await llenarMinimo(u);
+    const [a, b] = [sumarDias(hoyISO(), 1), sumarDias(hoyISO(), 5)];
+    await elegirFecha(u, "Fecha programada", b, a);
+    expect(dlg().getByLabelText("Fecha programada")).toHaveTextContent(textoPeriodo(a, b));
+    await u.click(dlg().getByRole("button", { name: "Programar visita" }));
+    await waitFor(() => expect(acciones.crearVisitaAction).toHaveBeenCalled());
+    expect(acciones.crearVisitaAction.mock.calls[0][0]).toMatchObject({ fechaProgramada: a, fechaHasta: b });
+  }, 15_000);
+
+  it("sin fecha (Limpiar y Aplicar) no se guarda", async () => {
     const { u } = abrir();
     await llenarMinimo(u);
-    await u.click(dlg().getByRole("checkbox", { name: "Margen de días" }));
+    await u.click(dlg().getByLabelText("Fecha programada"));
+    const cal = screen.getByRole("dialog", { name: "Elegir fecha" });
+    await u.click(within(cal).getByRole("button", { name: "Limpiar" }));
+    await u.click(within(cal).getByRole("button", { name: "Aplicar" }));
     await u.click(dlg().getByRole("button", { name: "Programar visita" }));
-    expect(onHecho).toHaveBeenCalledWith("Marcaste margen de días: falta la fecha «hasta».");
+    expect(onHecho).toHaveBeenCalledWith("Elige la fecha programada.");
     expect(acciones.crearVisitaAction).not.toHaveBeenCalled();
+  });
+
+  it("Esc en el calendario lo cierra sin cerrar el diálogo", async () => {
+    const { u } = abrir();
+    await u.click(dlg().getByLabelText("Fecha programada"));
+    await u.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Elegir fecha" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Nueva visita" })).toBeInTheDocument();
+    expect(onCerrar).not.toHaveBeenCalled();
   });
 
   it("si el servidor rechaza, muestra su mensaje y no cierra el diálogo", async () => {
@@ -306,29 +345,68 @@ describe("Editar visita", () => {
     expect(acciones.crearVisitaAction).not.toHaveBeenCalled();
   });
 
-  it("una visita con margen de días abre con la casilla marcada y sus dos fechas", () => {
-    abrir({ visita: visitaFalsa({ fechaProgramada: "2026-11-02", fechaHasta: "2026-11-06" }) });
-    expect(dlg().getByLabelText("Desde")).toHaveTextContent("2 nov 2026");
-    expect(dlg().getByLabelText("Hasta")).toHaveTextContent("6 nov 2026");
+  it("una visita pasada con margen abre con su período y guardar sin tocar la fecha lo conserva", async () => {
+    const { u } = abrir({ visita: visitaFalsa({ folio: "V-1", fechaProgramada: "2020-11-02", fechaHasta: "2020-11-06" }) });
+    expect(dlg().getByLabelText("Fecha programada")).toHaveTextContent("2 nov – 6 nov 2020");
+    await u.click(dlg().getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(acciones.editarVisitaAction).toHaveBeenCalled());
+    expect(acciones.editarVisitaAction.mock.calls[0][1]).toMatchObject({ fechaProgramada: "2020-11-02", fechaHasta: "2020-11-06" });
+  });
+
+  it("elegir un solo día en una visita con margen la deja en ese día", async () => {
+    const dia = sumarDias(hoyISO(), 1);
+    const { u } = abrir({ visita: visitaFalsa({ folio: "V-1", fechaProgramada: hoyISO(), fechaHasta: sumarDias(hoyISO(), 4) }) });
+    await elegirFecha(u, "Fecha programada", dia);
+    await u.click(dlg().getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(acciones.editarVisitaAction).toHaveBeenCalled());
+    expect(acciones.editarVisitaAction.mock.calls[0][1]).toMatchObject({ fechaProgramada: dia, fechaHasta: null });
   });
 });
 
+describe("Reprogramar", () => {
+  beforeEach(() => acciones.reprogramarVisitaAction.mockResolvedValue({ ok: true, folio: "V-1" }));
+  function reprogramar(extra: Record<string, unknown>) {
+    const u = userEvent.setup();
+    const visita = visitaFalsa({ folio: "V-1", estado: "PENDIENTE", motivosCodigos: ["VISITA"], ...extra });
+    pintar(<ReprogramarDialogo visita={visita} onCerrar={onCerrar} onHecho={onHecho} />, REF as never);
+    return u;
+  }
+  async function guardar(u: ReturnType<typeof userEvent.setup>) {
+    await listoParaGuardar();
+    await u.click(dlg().getByRole("button", { name: "Reprogramar visita" }));
+    await waitFor(() => expect(acciones.reprogramarVisitaAction).toHaveBeenCalled());
+    return acciones.reprogramarVisitaAction.mock.calls[0][0];
+  }
+
+  it("con la fecha y el margen ya pasados propone hoy, un solo día", async () => {
+    const u = reprogramar({ fechaProgramada: "2020-11-02", fechaHasta: "2020-11-06" });
+    expect(dlg().getByLabelText("Nueva fecha")).toHaveTextContent(textoPeriodo(hoyISO(), hoyISO()));
+    expect(await guardar(u)).toMatchObject({ fecha: hoyISO(), fechaHasta: null });
+  });
+
+  it("un margen en marcha conserva lo que queda por delante", async () => {
+    const fin = sumarDias(hoyISO(), 3);
+    const u = reprogramar({ fechaProgramada: "2020-11-02", fechaHasta: fin });
+    expect(await guardar(u)).toMatchObject({ fecha: hoyISO(), fechaHasta: fin });
+  });
+
+  it("se puede reprogramar para un período, y el aviso lo dice", async () => {
+    const [a, b] = [sumarDias(hoyISO(), 2), sumarDias(hoyISO(), 4)];
+    const u = reprogramar({ fechaProgramada: "2020-11-02" });
+    await elegirFecha(u, "Nueva fecha", a, b);
+    expect(await guardar(u)).toMatchObject({ fecha: a, fechaHasta: b });
+    await waitFor(() => expect(onHecho).toHaveBeenCalledWith(expect.stringMatching(/^Reprogramada entre el .+ y el /)));
+  }, 15_000);
+});
+
 describe("helpers del formulario de visita", () => {
-  it("camposFecha: un campo sin margen, dos con margen", () => {
-    expect(camposFecha({ margen: false }).map((c) => c.k)).toEqual(["fecha"]);
-    expect(camposFecha({ margen: true }).map((c) => c.k)).toEqual(["fecha", "fechaHasta"]);
+  it("campoFecha: un solo campo que escribe `fecha` y `fechaHasta`", () => {
+    expect(campoFecha({ minimo: "2026-11-02" })).toMatchObject({ k: "fecha", kHasta: "fechaHasta", tipo: "dias", minimo: "2026-11-02" });
   });
 
-  it("errorMargen valida solo cuando se usa", () => {
-    expect(errorMargen({ margen: false })).toBeNull();
-    expect(errorMargen({ margen: true, fecha: "2026-11-02", fechaHasta: "" })).toMatch(/falta la fecha «hasta»/);
-    expect(errorMargen({ margen: true, fecha: "2026-11-02", fechaHasta: "2026-11-02" })).toMatch(/posterior/);
-    expect(errorMargen({ margen: true, fecha: "2026-11-02", fechaHasta: "2026-11-05" })).toBeNull();
-  });
-
-  it("fechaHastaDe: nada si la casilla no está marcada", () => {
-    expect(fechaHastaDe({ margen: false, fechaHasta: "2026-11-05" })).toBeNull();
-    expect(fechaHastaDe({ margen: true, fechaHasta: "2026-11-05" })).toBe("2026-11-05");
-    expect(fechaHastaDe({ margen: true, fechaHasta: "" })).toBeNull();
+  it("fechaHastaDe: solo un último día posterior al primero", () => {
+    expect(fechaHastaDe({ fecha: "2026-11-02", fechaHasta: "2026-11-05" })).toBe("2026-11-05");
+    expect(fechaHastaDe({ fecha: "2026-11-02", fechaHasta: "2026-11-02" })).toBeNull();
+    expect(fechaHastaDe({ fecha: "2026-11-02", fechaHasta: "" })).toBeNull();
   });
 });

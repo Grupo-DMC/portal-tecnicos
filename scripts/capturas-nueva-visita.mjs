@@ -62,7 +62,17 @@ async function conErrores(p, esDemo) {
 const ESTADOS = {
   abierto: async () => {},
   contacto: async (p) => { await p.locator("#nvContacto summary").click(); await p.waitForTimeout(200); },
-  margen: async (p) => { await p.locator("#nvMargen").check(); await p.waitForTimeout(200); },
+  // La demo tiene la casilla «Con margen»; React, un solo calendario con dos días elegidos.
+  margen: async (p, esDemo) => {
+    if (esDemo) await p.locator("#nvMargen").check();
+    else {
+      await p.locator("#nvFecha").click();
+      const cal = p.getByRole("dialog", { name: "Elegir fecha" });
+      await cal.getByRole("button", { name: "Próxima semana" }).click();
+      await cal.getByRole("button", { name: "Aplicar" }).click();
+    }
+    await p.waitForTimeout(200);
+  },
   errores: conErrores,
   archivos: async (p) => { await p.locator("#nvFiles").setInputFiles(FOTOS); await p.waitForTimeout(800); },
 };

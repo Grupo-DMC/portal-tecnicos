@@ -4,6 +4,7 @@
 
 import { SkFilas } from "@/components/ui/Skeleton";
 import { useBusquedaServidor } from "@/lib/ui/busqueda";
+import { ANCLA_HISTORIAL, useIrAlAncla } from "@/lib/ui/historial";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -59,6 +60,7 @@ export default function ClienteFicha({
   const router = useRouter();
   const ref = useReferencias();
   const { toast, aviso } = useToast();
+  useIrAlAncla(ANCLA_HISTORIAL);
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
   const [todas, setTodas] = useState(false);
   const [estado, setEstado] = useState<EstadoVisita | "">("");
@@ -438,7 +440,7 @@ export default function ClienteFicha({
           ) : null}
 
           {f && pag ? (
-            <section className="pv-card s12" aria-labelledby="cdHT">
+            <section className="pv-card s12" id={ANCLA_HISTORIAL} aria-labelledby="cdHT">
               <header className="pv-head">
                 <div>
                   <h2 id="cdHT" ref={tituloHist}>

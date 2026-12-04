@@ -18,7 +18,7 @@ import {
 } from "@/app/actions/admin";
 import { ESTADO_VISITA_LABEL, nombreDeQuienLaTomo } from "@/lib/ui/estado";
 import { mensajeRut, mensajeTel, normalizarTel } from "@/lib/ui/formato";
-import { hoyISO, fechaCL, sumarDias } from "@/lib/ui/fecha";
+import { hoyISO, fechaCL } from "@/lib/ui/fecha";
 import { algunoPideHora } from "@/lib/ui/motivos";
 import { cargoVigente } from "@/lib/ui/cargos";
 import { etiquetaPersona, usePersonasLocal } from "@/lib/ui/personas-local";
@@ -47,43 +47,21 @@ export function opciones(ref: Referencias) {
 
 type Opciones = ReturnType<typeof opciones>;
 
+/** Lo que se lee bajo el calendario de una visita. */
+export const AYUDA_FECHA = "Un día, o dos para un período.";
+
 /**
- * La fecha de la visita, con la casilla «Margen de días» arriba. Sin marcar es
- * un solo campo; marcada, aparece el segundo y la visita vale cualquier día
- * entre los dos. Usa `fecha`, `margen` y `fechaHasta` del formulario.
+ * La fecha de la visita en un solo calendario: un día, o dos y la visita vale
+ * cualquier día entre ambos. Usa `fecha` y `fechaHasta` del formulario.
  */
-export function camposFecha(form: FormValores, ayuda?: string, minimo?: string): CampoDef[] {
-  const conMargen = form.margen === true;
-  const desde: CampoDef = {
-    k: "fecha",
-    label: conMargen ? "Desde" : "Fecha programada",
-    tipo: "date",
-    casilla: { k: "margen", label: "Margen de días" },
-    ayuda,
-    minimo,
-  };
-  if (!conMargen) return [desde];
-  return [
-    desde,
-    {
-      k: "fechaHasta",
-      label: "Hasta",
-      tipo: "date",
-      minimo: String(form.fecha || "") ? sumarDias(String(form.fecha), 1) : minimo,
-    },
-  ];
+export function campoFecha({ minimo, ayuda = AYUDA_FECHA }: { minimo?: string; ayuda?: string } = {}): CampoDef {
+  return { k: "fecha", kHasta: "fechaHasta", label: "Fecha programada", tipo: "dias", ayuda, minimo };
 }
 
-/** El texto del error del margen, o null si está bien (o no se usa). */
-export function errorMargen(form: FormValores): string | null {
-  if (form.margen !== true) return null;
-  if (!form.fechaHasta) return "Marcaste margen de días: falta la fecha «hasta».";
-  return String(form.fechaHasta) > String(form.fecha) ? null : "La fecha «hasta» tiene que ser posterior a «desde».";
-}
-
-/** Lo que se guarda en fecha_hasta: nada si la casilla está sin marcar. */
+/** Lo que se guarda en fecha_hasta: nada si la visita es de un solo día. */
 export function fechaHastaDe(form: FormValores): string | null {
-  return form.margen === true ? String(form.fechaHasta || "") || null : null;
+  const hasta = String(form.fechaHasta || "");
+  return hasta > String(form.fecha || "") ? hasta : null;
 }
 
 /** Origen cuando la visita nace desde un problema de la vista "Problemas". */
@@ -121,7 +99,6 @@ function valoresIniciales(opc: Opciones, visita?: Visita, origen?: OrigenProblem
         visita.motivosCodigos?.length ? visita.motivosCodigos : [visita.motivoCodigo]
       ),
       fecha: visita.fechaProgramada,
-      margen: Boolean(visita.fechaHasta),
       fechaHasta: visita.fechaHasta ?? "",
       hora: visita.horaProgramada ?? "",
       responsable: visita.responsableNombre ?? "",
@@ -149,7 +126,6 @@ function valoresIniciales(opc: Opciones, visita?: Visita, origen?: OrigenProblem
       ]),
       // Se agenda para hoy salvo que se cambie.
       fecha: hoyISO(),
-      margen: false,
       fechaHasta: "",
       hora: "",
       responsable: "",
@@ -170,7 +146,6 @@ function valoresIniciales(opc: Opciones, visita?: Visita, origen?: OrigenProblem
     motivoCodigo: escribirChecks([opc.motivos[0]?.v ?? ""]),
     // Se agenda para hoy salvo que se cambie.
     fecha: hoyISO(),
-    margen: false,
     fechaHasta: "",
     hora: "",
     responsable: "",
@@ -277,13 +252,11 @@ export default function VisitaDialogo({
       opciones: opc.motivos,
     },
     // Al agendar no se elige una fecha pasada; al corregir una visita ya hecha, sí.
-    ...camposFecha(form, undefined, visita ? undefined : hoyISO()).map((c, i) => (i === 0 ? { ...c, grupo: "Cuándo" } : c)),
+    { ...campoFecha({ minimo: visita ? undefined : hoyISO() }), grupo: "Cuándo" },
     {
       k: "hora",
       label: esInstalacion ? "Hora de la instalación (obligatoria)" : "Hora de llegada (opcional)",
       tipo: "time",
-      // Con margen, «desde» y «hasta» llenan la fila: la hora baja a la suya.
-      span: form.margen === true ? 2 : 1,
       ayuda: esInstalacion
         ? "En instalación la hora es obligatoria: la tienda tiene que dejar el acceso libre."
         : undefined,
@@ -402,9 +375,8 @@ export default function VisitaDialogo({
       onHecho("Espera a que terminen de prepararse los adjuntos.");
       return;
     }
-    const malMargen = errorMargen(form);
-    if (malMargen) {
-      onHecho(malMargen);
+    if (!form.fecha) {
+      onHecho("Elige la fecha programada.");
       return;
     }
     const faltaAviso = avisoProblemas.falta();
@@ -518,11 +490,17 @@ export function ReprogramarDialogo({
 }) {
   const ref = useReferencias();
   const opc = useMemo(() => opciones(ref), [ref]);
-  const [form, setForm] = useState<FormValores>({
-    tecnicoId: String(visita.tecnicoId),
-    // Una fecha ya pasada no sirve para reprogramar: se propone hoy.
-    fecha: visita.fechaProgramada < hoyISO() ? hoyISO() : visita.fechaProgramada,
-    hora: visita.horaProgramada ?? "",
+  const [form, setForm] = useState<FormValores>(() => {
+    // Una fecha ya pasada no sirve para reprogramar: se propone hoy. Del margen
+    // que tuviera se conserva lo que todavía queda por delante.
+    const hoy = hoyISO();
+    const fecha = visita.fechaProgramada < hoy ? hoy : visita.fechaProgramada;
+    return {
+      tecnicoId: String(visita.tecnicoId),
+      fecha,
+      fechaHasta: visita.fechaHasta && visita.fechaHasta > fecha ? visita.fechaHasta : "",
+      hora: visita.horaProgramada ?? "",
+    };
   });
   const [guardando, setGuardando] = useState(false);
   // Sin los que esta visita ya venía a resolver: de esos ya se respondió.
@@ -543,7 +521,7 @@ export function ReprogramarDialogo({
 
   const campos: CampoDef[] = [
     { k: "tecnicoId", label: "Técnico que asistirá", tipo: "select", buscable: true, opciones: opc.tecnicos },
-    { k: "fecha", label: "Nueva fecha", tipo: "date", minimo: hoyISO() },
+    { ...campoFecha({ minimo: hoyISO() }), label: "Nueva fecha" },
     {
       k: "hora",
       label: esInstalacion ? "Hora de la instalación (obligatoria)" : "Hora de llegada (opcional)",
@@ -555,16 +533,22 @@ export function ReprogramarDialogo({
   ];
 
   async function guardar() {
+    if (!form.fecha) {
+      onHecho("Elige la nueva fecha.");
+      return;
+    }
     const faltaAviso = avisoProblemas.falta();
     if (faltaAviso) {
       onHecho(faltaAviso);
       return;
     }
     setGuardando(true);
+    const hasta = fechaHastaDe(form);
     const res = await reprogramarVisitaAction({
       folio: visita.folio,
       tecnicoId: Number(form.tecnicoId),
       fecha: String(form.fecha),
+      fechaHasta: hasta,
       hora: String(form.hora) || null,
       avisoProblemas: avisoProblemas.respuestaAviso(),
     });
@@ -575,7 +559,8 @@ export function ReprogramarDialogo({
       return;
     }
     const tecnico = ref.tecnicos.find((t) => String(t.id) === String(form.tecnicoId))?.nombreCompleto ?? "";
-    onHecho(`Reprogramada para el ${fechaCL(String(form.fecha))} · ${tecnico}`);
+    const cuando = hasta ? `entre el ${fechaCL(String(form.fecha))} y el ${fechaCL(hasta)}` : `para el ${fechaCL(String(form.fecha))}`;
+    onHecho(`Reprogramada ${cuando} · ${tecnico}`);
     onCerrar();
   }
 

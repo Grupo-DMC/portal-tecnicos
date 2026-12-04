@@ -1664,6 +1664,10 @@ button.tp-card{width:100%;border:1px solid var(--line);font:inherit;text-align:l
   .tf-media{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+/* DatePicker modo `dias` (agendar): la ayuda bajo el calendario y los atajos que no caben en el mínimo. */
+.dmc .dp-ayuda{margin:8px 0 0;font-size:.75rem;line-height:1.35;color:var(--muted)}
+.dmc .dp-atajos button:disabled{background:none;opacity:.45;cursor:not-allowed}
+
 /* El selector de fecha de la demo dentro del panel: deja sin efecto lo del DatePicker de los filtros. */
 .dp-pop.tp-dpop{grid-template-columns:none;grid-template-areas:none;max-width:none;font-size:inherit;pointer-events:auto;color:var(--ink)}
 .dp-pop.tp-dpop .dp-nav{display:block;border-radius:9px;color:var(--ink)}
@@ -1705,9 +1709,6 @@ button.tp-card{width:100%;border:1px solid var(--line);font:inherit;text-align:l
 .nv .mot-opt:has(input:checked){background:var(--purple);border-color:var(--purple);color:#fff;font-weight:600}
 .nv .mot-opt .first{font-size:.6875rem;padding:0 6px;border-radius:5px;background:rgba(255,255,255,.22)}
 .nv .mot-sum{color:var(--muted);font-size:.75rem}
-.nv .date-pair{display:flex;align-items:center;gap:8px}
-.nv .date-pair > span{display:flex;align-items:center;gap:8px}
-.nv .date-pair > span[hidden]{display:none}
 .nv .phone{display:flex}
 .nv .phone span{display:grid;place-items:center;padding:0 12px;border:1.5px solid var(--line);border-right:0;border-radius:10px 0 0 10px;background:var(--canvas);font-weight:600;font-size:.875rem}
 .nv .phone .input{border-radius:0 10px 10px 0}
@@ -1762,7 +1763,7 @@ button.tp-card{width:100%;border:1px solid var(--line);font:inherit;text-align:l
 .nv .opt-files .files{padding-bottom:12px}
 .nv .opt-files .files:empty{display:none}
 @media (max-width:760px){.nv .g2{grid-template-columns:1fr}}
-/* Las columnas no crecen con su contenido (con margen van dos fechas en media columna). */
+/* Las columnas no crecen con su contenido. */
 .nv .g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media (max-width:760px){.nv .g2{grid-template-columns:minmax(0,1fr)}}
 /* Ajustes del repo: globals.css da min-height:42px y 16px en el celular a todo .input. */
@@ -1770,11 +1771,6 @@ button.tp-card{width:100%;border:1px solid var(--line);font:inherit;text-align:l
 .nv .ta{min-height:84px}
 .nv .muted{color:var(--muted)}
 .nv .dp-campo{min-height:0}
-/* Con margen van dos selectores en media columna: que se encojan como los date nativos de la demo. */
-.nv .date-pair{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:8px}
-.nv .date-pair:has(> span:not([hidden])){grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
-.nv .date-pair > span:not([hidden]){display:contents}
-.nv .date-pair .dp-campo{min-width:0}
 /* El selector de fechas es un botón: marca el error con data-invalido (aria-invalid no vale en un botón). */
 .nv .dp-campo[data-invalido]{border-color:var(--red);background:#FFF8F7}
 /* Del @media (max-width:760px) de la demo: el panel con 16 px a los lados. */

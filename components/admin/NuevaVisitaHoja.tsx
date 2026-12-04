@@ -1,8 +1,8 @@
 "use client";
 
 // «Nueva visita» del panel: el #mNew / #nvForm de panel-operacion.html, armado
-// desde su markup (clases .sec, .lbl-row, .mini-check, .date-pair, .phone, .opts,
-// .opt, .opt-row, .opt-body y .files; el CSS va en rediseno-secciones.css bajo .nv).
+// desde su markup (clases .sec, .lbl-row, .mini-check, .phone, .opts, .opt,
+// .opt-row, .opt-body y .files; el CSS va en rediseno-secciones.css bajo .nv).
 // Se monta al abrir y se desmonta al cerrar: cada apertura parte de cero.
 //
 // Lo que la demo no tiene y el servidor sí pide: «Qué hay que hacer» es
@@ -29,7 +29,7 @@ import { dmyAIso, fechaCL, hoyISO, isoADmy } from "@/lib/ui/fecha";
 import { plural } from "@/lib/ui/plural";
 import { sinCliente } from "@/components/admin/clientes/comun";
 import type { CatalogoMotivo } from "@/lib/types";
-import type { OrigenProblema } from "@/components/admin/VisitaDialogos";
+import { AYUDA_FECHA, type OrigenProblema } from "@/components/admin/VisitaDialogos";
 import { normalizar } from "@/lib/ui/normalizar";
 
 /** Lo que llega ya escrito cuando se agenda desde una sucursal o un problema. */
@@ -273,7 +273,7 @@ export default function NuevaVisitaHoja({
     precarga?.motivos?.length ? precarga.motivos : motivoPorDefecto(motivosActivos)
   );
   const [fecha, setFecha] = useState(hoyISO());
-  const [margen, setMargen] = useState(false);
+  /** El último día, si la visita vale para un período; vacío = un solo día. */
   const [hasta, setHasta] = useState("");
   const [hora, setHora] = useState("");
   const [trabajo, setTrabajo] = useState(precarga?.trabajo ?? "");
@@ -406,7 +406,6 @@ export default function NuevaVisitaHoja({
     if (ayudanteId && ayudanteId === tecnicoId) errs.ayu = "El ayudante debe ser otro técnico.";
     if (!motivos.length) errs.mot = "Marca al menos un motivo.";
     if (!fecha) errs.fecha = "Elige la fecha programada.";
-    else if (margen && (!hasta || hasta < fecha)) errs.fecha = "La fecha límite debe ser igual o posterior a la programada.";
     if (horaObligatoria && !hora) errs.hora = "En instalaciones la hora de llegada es obligatoria.";
     if (!trabajo.trim()) errs.trabajo = "Escribe qué hay que hacer.";
     if (r && !rutValido(r)) errs.rut = "El RUT no es válido. Revisa el dígito verificador.";
@@ -443,8 +442,7 @@ export default function NuevaVisitaHoja({
       motivoCodigo: motivos[0],
       motivosCodigos: motivos,
       fechaProgramada: fecha,
-      // Un margen que termina el mismo día es un solo día: en la base va sin «hasta».
-      fechaHasta: margen && hasta > fecha ? hasta : null,
+      fechaHasta: hasta || null,
       horaProgramada: hora || null,
       trabajoSolicitado: trabajo.trim(),
       indicacionesAcceso: acceso.trim() || null,
@@ -588,53 +586,25 @@ export default function NuevaVisitaHoja({
               <h3>Cuándo</h3>
               <div className="g2">
                 <div className="fr">
-                  <div className="lbl-row">
-                    <label htmlFor="nvFecha">Fecha</label>
-                    <label className="mini-check">
-                      <input
-                        type="checkbox"
-                        id="nvMargen"
-                        checked={margen}
-                        onChange={(e) => {
-                          setMargen(e.target.checked);
-                          if (e.target.checked && !hasta) setHasta(fecha);
-                        }}
-                      />{" "}
-                      Con margen
-                    </label>
-                  </div>
-                  <div className="date-pair">
-                    <DatePicker
-                      modo="single"
-                      id="nvFecha"
-                      valor={isoADmy(fecha)}
-                      minimo={isoADmy(hoyISO())}
-                      maximo={null}
-                      invalido={Boolean(errores.fecha)}
-                      aria-describedby="nvFechaMsg"
-                      onChange={(v) => {
-                        setFecha(dmyAIso(v));
-                        quitarError("fecha");
-                      }}
-                    />
-                    <span id="nvHastaWrap" hidden={!margen}>
-                      <span className="muted">a</span>
-                      <DatePicker
-                        modo="single"
-                        id="nvHasta"
-                        etiqueta="Fecha límite"
-                        valor={isoADmy(hasta)}
-                        minimo={isoADmy(fecha || hoyISO())}
-                        maximo={null}
-                        invalido={Boolean(errores.fecha) && margen}
-                        onChange={(v) => {
-                          setHasta(dmyAIso(v));
-                          quitarError("fecha");
-                        }}
-                      />
-                    </span>
-                  </div>
+                  <label htmlFor="nvFecha">Fecha</label>
+                  <DatePicker
+                    modo="dias"
+                    id="nvFecha"
+                    desde={isoADmy(fecha)}
+                    hasta={isoADmy(hasta)}
+                    minimo={isoADmy(hoyISO())}
+                    invalido={Boolean(errores.fecha)}
+                    aria-describedby="nvFechaMsg nvFechaAyuda"
+                    onChange={(d, h) => {
+                      setFecha(dmyAIso(d));
+                      setHasta(dmyAIso(h));
+                      quitarError("fecha");
+                    }}
+                  />
                   <Msg id="nvFechaMsg" texto={errores.fecha} />
+                  <p className="hint" id="nvFechaAyuda">
+                    {AYUDA_FECHA}
+                  </p>
                 </div>
                 <div className="fr">
                   <label htmlFor="nvHora" id="nvHoraLbl">

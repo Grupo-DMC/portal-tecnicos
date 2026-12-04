@@ -79,6 +79,8 @@ export const entradaReprogramar = z.object({
   folio,
   tecnicoId: idPositivo,
   fecha: fechaISO,
+  /** El último día, si se reprograma para un período. */
+  fechaHasta: fechaOVacia.nullable().optional(),
   hora: hora.nullable(),
   avisoProblemas: avisoProblemas.nullable().optional(),
 });
@@ -110,7 +112,7 @@ export const cambiosVisita = z.object({
   tecnicoId: idElegible.optional(),
   tecnicoAyudanteId: idElegible.nullable().optional(),
   fecha: fechaOVacia.optional(),
-  fechaHasta: fechaOVacia.optional(),
+  fechaHasta: fechaOVacia.nullable().optional(),
   hora: horaOVacia.optional(),
   motivosCodigos: arreglo(codigo, 30).optional(),
   trabajoSolicitado: textoLibre.optional(),

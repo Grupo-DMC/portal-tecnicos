@@ -2806,6 +2806,13 @@
     font-size: 0.8125rem;
     font-weight: 400;
   }
+  /* «Ver historial del cliente / del local», bajo el dato. */
+  .facts dd .vd-historial {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: 28px;
+  }
   .vd-corregir {
     display: grid;
     justify-items: start;
